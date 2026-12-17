@@ -1,0 +1,4 @@
+backends:
+  metrics: http://vmauth:8427/metrics/select
+  logs: http://vmauth:8427/logs
+  traces: http://vmauth:8427/traces

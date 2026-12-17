@@ -1,5 +1,7 @@
 /fjordscope
-/dist/
 node_modules/
+/web/dist/*
+!/web/dist/.gitkeep
 .env
 .DS_Store
+/fjordscope.yml

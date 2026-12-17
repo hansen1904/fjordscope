@@ -1,0 +1,29 @@
+# Demo stack: the three databases behind vmauth, a traffic generator and Fjordscope.
+# vmauth has no authentication here, so ports are published on localhost only.
+services:
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.158.0
+    command: ["-opentelemetry.usePrometheusNaming=true", "-retentionPeriod=1d"]
+  victorialogs:
+    image: victoriametrics/victoria-logs:v1.56.0
+    command: ["-retentionPeriod=1d"]
+  victoriatraces:
+    image: victoriametrics/victoria-traces:v0.13.0
+    command: ["-retentionPeriod=1d"]
+  vmauth:
+    image: victoriametrics/vmauth:v1.158.0
+    command: ["-auth.config=/etc/vmauth.yml"]
+    volumes: ["./deploy/demo/vmauth.yml:/etc/vmauth.yml:ro"]
+    ports: ["127.0.0.1:8427:8427"]
+    depends_on: [victoriametrics, victorialogs, victoriatraces]
+  demo:
+    build: ./demo
+    environment: {INGEST_URL: "http://vmauth:8427"}
+    depends_on: [vmauth]
+    restart: unless-stopped
+  fjordscope:
+    build: .
+    command: ["-config=/etc/fjordscope.yml", "-listen=:8080"]
+    volumes: ["./deploy/demo/fjordscope.yml:/etc/fjordscope.yml:ro"]
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [vmauth]
