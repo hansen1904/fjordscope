@@ -20,9 +20,11 @@ Open <http://localhost:8080>. New traces take about 30 seconds to appear.
 In the demo, payments become slow and start failing for one minute in every
 five. To find out why:
 
-1. Open **payment** and click the spike in the latency chart to zoom in.
-2. Tick **Failed only** and open a trace.
-3. Read the logs next to the spans. Click a span to see only its logs.
+1. Open **payment** and drag across a spike in the latency chart to zoom in.
+2. Choose **View errors** and open a span.
+3. Select a span in the flame graph and open its **Logs** tab.
+
+The service map fills in after a minute or two.
 
 The demo services log in different ways on purpose:
 
@@ -31,6 +33,21 @@ The demo services log in different ways on purpose:
 | storefront, checkout | OpenTelemetry | `service.name` | `trace_id` |
 | payment | JSON lines | `app` | `traceId` |
 | inventory | JSON lines | `service_name` | none |
+
+## Features
+
+- **Services:** request rate, error rate and latency, with the operations and
+  dependencies of each service.
+- **Service map:** calls between services. It needs VictoriaTraces to run with
+  the experimental `-servicegraph.enableTask=true` flag, and spans of both kinds,
+  client and server.
+- **Traces and logs explorers:** filters with counts, a volume histogram, and a
+  side panel that keeps your place in the list. Press `j` and `k` to move between
+  entries and `Esc` to close.
+- **Trace view:** flame graph, waterfall, time per service, and linked logs.
+- **Shareable links:** time range, filters and search are all in the URL.
+
+The search box takes plain words or [LogsQL](https://docs.victoriametrics.com/victorialogs/logsql/).
 
 ## Use your own databases
 

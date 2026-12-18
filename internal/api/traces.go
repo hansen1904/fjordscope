@@ -7,15 +7,11 @@ import (
 	"fmt"
 	"log"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 )
-
-const traceLimit = 50
 
 var validTraceID = regexp.MustCompile(`^[0-9a-fA-F]{16,32}$`)
 
@@ -108,6 +104,9 @@ func (j jaegerTrace) toTrace() Trace {
 		// VictoriaTraces sets error="unset" on spans without a status, so the
 		// presence of the tag says nothing.
 		sp.Error = sp.Tags["error"] == "true" || strings.EqualFold(sp.Tags["otel.status_code"], "error")
+		if sp.Tags["error"] == "unset" {
+			delete(sp.Tags, "error")
+		}
 		if sp.Error {
 			t.ErrorCount++
 		}
@@ -148,43 +147,6 @@ func parseJaeger(body []byte) ([]Trace, error) {
 		}
 	}
 	return traces, nil
-}
-
-func (s *Server) getServiceTraces(r *http.Request) (any, error) {
-	if s.cfg.Backends.Traces == "" {
-		return nil, notConfigured("traces")
-	}
-	tr, err := parseRange(r)
-	if err != nil {
-		return nil, err
-	}
-	args := url.Values{
-		"service": {r.PathValue("service")}, "limit": {strconv.Itoa(traceLimit)},
-		"start": {unixMicro(tr.start)}, "end": {unixMicro(tr.end)},
-	}
-	if v := r.URL.Query().Get("minMs"); v != "" {
-		ms, err := strconv.Atoi(v)
-		if err != nil || ms < 0 {
-			return nil, badRequest("minMs must be a whole number")
-		}
-		args.Set("minDuration", v+"ms")
-	}
-	if r.URL.Query().Get("errors") == "1" {
-		args.Set("tags", `{"error":"true"}`)
-	}
-	body, err := s.get(r.Context(), s.cfg.Backends.Traces, "/select/jaeger/api/traces", args)
-	if err != nil {
-		return nil, err
-	}
-	traces, err := parseJaeger(body)
-	if err != nil {
-		return nil, err
-	}
-	for i := range traces {
-		traces[i].Spans = nil
-	}
-	slices.SortFunc(traces, func(a, b Trace) int { return b.Start.Compare(a.Start) })
-	return map[string]any{"traces": traces, "limit": traceLimit}, nil
 }
 
 // getTrace returns a trace with its logs. A failing log backend does not hide

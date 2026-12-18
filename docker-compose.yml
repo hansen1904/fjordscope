@@ -9,7 +9,8 @@ services:
     command: ["-retentionPeriod=1d"]
   victoriatraces:
     image: victoriametrics/victoria-traces:v0.13.0
-    command: ["-retentionPeriod=1d"]
+    # The service graph feeds the service map. It is experimental in VictoriaTraces.
+    command: ["-retentionPeriod=1d", "-servicegraph.enableTask=true"]
   vmauth:
     image: victoriametrics/vmauth:v1.158.0
     command: ["-auth.config=/etc/vmauth.yml"]

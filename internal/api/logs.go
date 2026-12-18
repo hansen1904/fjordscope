@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -89,26 +88,6 @@ func normalizeLevel(l string) string {
 		return "debug"
 	}
 	return l
-}
-
-func (s *Server) getServiceLogs(r *http.Request) (any, error) {
-	if s.cfg.Backends.Logs == "" {
-		return nil, notConfigured("logs")
-	}
-	tr, err := parseRange(r)
-	if err != nil {
-		return nil, err
-	}
-	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if q == "" {
-		q = "*"
-	}
-	logs, err := s.searchLogs(r.Context(), q, anyField(s.cfg.Fields.Service, r.PathValue("service")), tr.start, tr.end)
-	if err != nil {
-		return nil, err
-	}
-	sortLogs(logs, true)
-	return map[string]any{"logs": logs, "limit": logLimit}, nil
 }
 
 // traceLogs returns the entries carrying the trace ID. For services in the

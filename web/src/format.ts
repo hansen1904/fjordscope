@@ -17,4 +17,13 @@ export function clock(d: Date, ms = false): string {
     ...(ms ? { fractionalSecondDigits: 3 } : {}),
   });
 }
-export const dateTime = (d: Date) => `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${clock(d)}`;
+export const dateTime = (d: Date, ms = false) =>
+  `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${clock(d, ms)}`;
+export const count = (n: number) =>
+  n < 10_000 ? n.toLocaleString("en") : new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
+
+/** A stable colour per service, so that it is the same on every page. */
+export function serviceColor(service: string, all: string[]): string {
+  const i = [...new Set(all)].sort().indexOf(service);
+  return i >= 0 && i < 8 ? `var(--series-${i + 1})` : "var(--muted)";
+}

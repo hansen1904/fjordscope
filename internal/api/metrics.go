@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"time"
 )
 
 // Service is one row in the service list. Nil numbers mean "no metrics".
@@ -253,5 +252,3 @@ func firstField(fields map[string]string, names []string) string {
 	}
 	return ""
 }
-
-func unixMicro(t time.Time) string { return strconv.FormatInt(t.UnixMicro(), 10) }

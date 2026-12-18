@@ -104,13 +104,16 @@ func TestTraceSurvivesLogFailure(t *testing.T) {
 func TestErrors(t *testing.T) {
 	url := fakeBackend(t, false).URL
 	for path, want := range map[string]int{
-		"/api/traces/not-hex":                      400,
-		"/api/traces/" + strings.Repeat("0", 32):   404,
-		"/api/services/a/logs?start=2&end=1":       400,
-		"/api/services/a/logs?start=1&end=9999999": 400,
-		"/api/services/a/traces?minMs=x":           400,
-		"/api/services/a/metrics":                  404, // not configured
-		"/api/nope":                                404,
+		"/api/traces/not-hex":                        400,
+		"/api/traces/" + strings.Repeat("0", 32):     404,
+		"/api/explore/logs/list?start=2&end=1":       400,
+		"/api/explore/logs/list?start=1&end=9999999": 400,
+		"/api/explore/spans/list?minMs=x":            400,
+		"/api/explore/logs/list?f=novalue":           400,
+		"/api/explore/nope/list":                     404,
+		"/api/services/a/resources?start=x":          400,
+		"/api/services/a/metrics":                    404, // not configured
+		"/api/nope":                                  404,
 	} {
 		var got traceResponse
 		if code := call(t, url, path, &got); code != want || got.Error == "" {
@@ -127,5 +130,39 @@ func TestQueryEscaping(t *testing.T) {
 	}
 	if got, want := anyField([]string{"a.b", "c"}, `x" or *`), `("a.b":="x\" or *" or "c":="x\" or *")`; got != want {
 		t.Errorf("anyField:\n got %s\nwant %s", got, want)
+	}
+}
+
+func TestExploreFilters(t *testing.T) {
+	cfg := config.Default()
+	cfg.Backends.Logs, cfg.Backends.Traces = "http://x", "http://x"
+	cfg.Fields.Service, cfg.Fields.Level = []string{"svc", "app"}, []string{"level"}
+	s := New(cfg)
+	filters := func(sigName, query, skip string) (string, string) {
+		r := httptest.NewRequest("GET", "/?"+query, nil)
+		r.SetPathValue("signal", sigName)
+		sig, err := s.signal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		q, err := parseSearch(r, sig)
+		if err != nil {
+			t.Fatal(err)
+		}
+		form := s.form(sig, q, skip)
+		return form.Get("query"), strings.Join(form["extra_filters"], " ")
+	}
+	for _, tc := range []struct{ signal, query, skip, wantQuery, wantFilters string }{
+		{"logs", "f=service=a&f=service=b&f=-x=1", "", "*", `* !("x":="1") (("svc":="a" or "app":="a") or ("svc":="b" or "app":="b"))`},
+		{"logs", "f=service=a&f=level=warn", "service", "*", `* (("level":~"(?i)^warn"))`},
+		{"logs", "f=level=", "", "*", `* (("level":""))`},
+		{"spans", "f=status=error&minMs=5&root=1", "", "*", `name:* duration:>=5000000 parent_span_id:"" (status_code:="2")`},
+		{"spans", "q=POST+/a.b", "", `name:~"(?i)POST /a\\.b"`, "name:*"},
+		{"spans", "f=span_attr:http.route=/a%3Db", "", "*", `name:* ("span_attr:http.route":="/a=b")`},
+	} {
+		query, got := filters(tc.signal, tc.query, tc.skip)
+		if query != tc.wantQuery || got != tc.wantFilters {
+			t.Errorf("%s %s:\n got %s | %s\nwant %s | %s", tc.signal, tc.query, query, got, tc.wantQuery, tc.wantFilters)
+		}
 	}
 }

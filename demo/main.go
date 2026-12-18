@@ -90,14 +90,14 @@ func order(storefront, checkout, payment, inventory *service) {
 	storefront.handle(context.Background(), "POST /orders", func(ctx context.Context) bool {
 		storefront.log(ctx, time.Now(), "INFO", fmt.Sprintf("received order %d", id))
 		work(8)
-		ok := checkout.handle(ctx, "POST /checkout", func(ctx context.Context) bool {
+		ok := storefront.call(ctx, checkout, "POST /checkout", func(ctx context.Context) bool {
 			checkout.log(ctx, time.Now(), "INFO", fmt.Sprintf("starting checkout for order %d", id))
-			inventory.handle(ctx, "POST /reserve", func(ctx context.Context) bool {
+			checkout.call(ctx, inventory, "POST /reserve", func(ctx context.Context) bool {
 				work(15)
 				inventory.log(ctx, time.Now(), "info", fmt.Sprintf("reserved %d items", 1+rand.IntN(4)))
 				return true
 			})
-			ok := payment.handle(ctx, "POST /charge", func(ctx context.Context) bool {
+			ok := checkout.call(ctx, payment, "POST /charge", func(ctx context.Context) bool {
 				payment.log(ctx, time.Now(), "info", fmt.Sprintf("charging card for order %d", id))
 				if incident {
 					work(600)
@@ -124,6 +124,23 @@ func order(storefront, checkout, payment, inventory *service) {
 
 func work(ms float64) {
 	time.Sleep(time.Duration(ms * (0.6 + rand.ExpFloat64()*0.5) * float64(time.Millisecond)))
+}
+
+// call makes a request to another service, with a client span around it as
+// OpenTelemetry HTTP instrumentation does.
+func (s *service) call(ctx context.Context, to *service, route string, fn func(context.Context) bool) bool {
+	ctx, span := s.tracer.Start(ctx, "POST", trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(
+		attribute.String("http.request.method", "POST"),
+		attribute.String("server.address", to.name),
+	))
+	defer span.End()
+	work(1)
+	ok := to.handle(ctx, route, fn)
+	span.SetAttributes(attribute.Int("http.response.status_code", map[bool]int{true: 200, false: 500}[ok]))
+	if !ok {
+		span.SetStatus(codes.Error, "500")
+	}
+	return ok
 }
 
 func (s *service) handle(ctx context.Context, route string, fn func(context.Context) bool) bool {

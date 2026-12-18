@@ -46,8 +46,11 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /api/config", s.getConfig)
 	handle("GET /api/services", s.getServices)
 	handle("GET /api/services/{service}/metrics", s.getServiceMetrics)
-	handle("GET /api/services/{service}/logs", s.getServiceLogs)
-	handle("GET /api/services/{service}/traces", s.getServiceTraces)
+	handle("GET /api/services/{service}/resources", s.getServiceResources)
+	handle("GET /api/map", s.getMap)
+	handle("GET /api/explore/{signal}/list", s.exploreList)
+	handle("GET /api/explore/{signal}/histogram", s.exploreHistogram)
+	handle("GET /api/explore/{signal}/facets", s.exploreFacets)
 	handle("GET /api/traces/{id}", s.getTrace)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, &apiError{http.StatusNotFound, "no such endpoint"})

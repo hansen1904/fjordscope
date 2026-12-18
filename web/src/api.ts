@@ -20,6 +20,17 @@ export type Log = {
   fields: Record<string, string>;
   approximate: boolean;
 };
+export type SpanRow = {
+  time: string;
+  traceId: string;
+  spanId: string;
+  service: string;
+  name: string;
+  durationUs: number;
+  error: boolean;
+  httpStatus: string;
+  fields: Record<string, string>;
+};
 export type Span = {
   id: string;
   parentId: string;
@@ -30,7 +41,7 @@ export type Span = {
   error: boolean;
   tags: Record<string, string>;
 };
-export type TraceSummary = {
+export type Trace = {
   id: string;
   service: string;
   name: string;
@@ -38,10 +49,14 @@ export type TraceSummary = {
   durationUs: number;
   spanCount: number;
   errorCount: number;
+  spans: Span[];
 };
-export type Trace = TraceSummary & { spans: Span[] };
+export type Histogram = { step: number; total: number; buckets: { t: number; counts: Record<string, number> }[] };
+export type Facet = { field: string; values: { value: string; count: number }[] };
+export type Resource = { name: string; hits: number; errorRatio: number; p50Us: number; p95Us: number };
+export type Edge = { parent: string; child: string; callCount: number };
 
-type State<T> = { data?: T; error?: string; loading: boolean };
+type State<T> = { data?: T; error?: string; status?: number; loading: boolean };
 
 /** Fetches JSON. While a new URL loads, the previous data stays in place. */
 export function useApi<T>(url: string | null): State<T> {
@@ -53,8 +68,8 @@ export function useApi<T>(url: string | null): State<T> {
     fetch(url, { signal: abort.signal })
       .then(async (r) => {
         const body = await r.json();
-        if (!r.ok) throw new Error(body.error ?? r.statusText);
-        setState({ data: body, loading: false });
+        if (r.ok) setState({ data: body, loading: false });
+        else setState({ error: body.error ?? r.statusText, status: r.status, loading: false });
       })
       .catch((e: Error) => {
         if (!abort.signal.aborted) setState({ error: e.message, loading: false });
