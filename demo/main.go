@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -34,6 +35,7 @@ import (
 )
 
 type service struct {
+	meter    metric.Meter
 	name     string
 	tracer   trace.Tracer
 	duration metric.Float64Histogram
@@ -66,6 +68,10 @@ func main() {
 		})
 	}
 
+	orders, err := storefront.meter.Int64Counter("shop.orders")
+	must(err)
+	stock := newStock(inventory.meter)
+
 	log.Printf("sending demo traffic to %s", base)
 	ticker := time.NewTicker(400 * time.Millisecond)
 	defer ticker.Stop()
@@ -74,14 +80,14 @@ func main() {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			go order(storefront, checkout, payment, inventory)
+			go order(storefront, checkout, payment, inventory, orders, stock)
 		}
 	}
 }
 
 // order simulates one request. It sleeps through the work so that span, log
 // and metric timestamps are all real.
-func order(storefront, checkout, payment, inventory *service) {
+func order(storefront, checkout, payment, inventory *service, orders metric.Int64Counter, stock *stock) {
 	id := 1000 + rand.IntN(9000)
 	// For one minute in every five the payment provider is slow and sometimes fails.
 	incident := time.Now().Minute()%5 == 0
@@ -94,7 +100,7 @@ func order(storefront, checkout, payment, inventory *service) {
 			checkout.log(ctx, time.Now(), "INFO", fmt.Sprintf("starting checkout for order %d", id))
 			checkout.call(ctx, inventory, "POST /reserve", func(ctx context.Context) bool {
 				work(15)
-				inventory.log(ctx, time.Now(), "info", fmt.Sprintf("reserved %d items", 1+rand.IntN(4)))
+				inventory.log(ctx, time.Now(), "info", fmt.Sprintf("reserved %d items", stock.take()))
 				return true
 			})
 			ok := checkout.call(ctx, payment, "POST /charge", func(ctx context.Context) bool {
@@ -115,11 +121,48 @@ func order(storefront, checkout, payment, inventory *service) {
 			work(5)
 			return ok
 		})
+		outcome := "failed"
 		if ok {
+			outcome = "confirmed"
 			storefront.log(ctx, time.Now(), "INFO", fmt.Sprintf("order %d confirmed", id))
 		}
+		orders.Add(ctx, 1, metric.WithAttributes(attribute.String("outcome", outcome)))
 		return ok
 	})
+}
+
+// stock is a warehouse that is refilled when an item runs low.
+type stock struct {
+	mu    sync.Mutex
+	items map[string]int64
+}
+
+func newStock(m metric.Meter) *stock {
+	s := &stock{items: map[string]int64{"boots": 400, "jacket": 300, "tent": 120, "stove": 200}}
+	_, err := m.Int64ObservableGauge("shop.stock", metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for item, n := range s.items {
+			o.Observe(n, metric.WithAttributes(attribute.String("item", item)))
+		}
+		return nil
+	}))
+	must(err)
+	return s
+}
+
+func (s *stock) take() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 1 + rand.Int64N(4)
+	for item := range s.items { // map order is random, so this picks any item
+		s.items[item] -= n
+		if s.items[item] < 20 {
+			s.items[item] += 400
+		}
+		break
+	}
+	return n
 }
 
 func work(ms float64) {
@@ -173,7 +216,8 @@ func newService(ctx context.Context, base, name string) *service {
 	me, err := otlpmetrichttp.New(ctx, otlpmetrichttp.WithEndpointURL(base+"/metrics/insert/opentelemetry/v1/metrics"))
 	must(err)
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithResource(res), sdkmetric.WithReader(sdkmetric.NewPeriodicReader(me, sdkmetric.WithInterval(5*time.Second))))
-	hist, err := mp.Meter("demo").Float64Histogram("http.server.request.duration", metric.WithUnit("s"),
+	meter := mp.Meter("demo")
+	hist, err := meter.Float64Histogram("http.server.request.duration", metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(.005, .01, .025, .05, .075, .1, .25, .5, .75, 1, 2.5, 5, 7.5, 10))
 	must(err)
 
@@ -181,7 +225,7 @@ func newService(ctx context.Context, base, name string) *service {
 	must(err)
 	logger := sdklog.NewLoggerProvider(sdklog.WithResource(res), sdklog.WithProcessor(sdklog.NewBatchProcessor(le))).Logger("demo")
 
-	return &service{name: name, tracer: tp.Tracer("demo"), duration: hist,
+	return &service{meter: meter, name: name, tracer: tp.Tracer("demo"), duration: hist,
 		log: func(ctx context.Context, at time.Time, level, msg string) {
 			var r otellog.Record
 			r.SetTimestamp(at)

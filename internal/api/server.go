@@ -48,6 +48,9 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /api/services/{service}/metrics", s.getServiceMetrics)
 	handle("GET /api/services/{service}/resources", s.getServiceResources)
 	handle("GET /api/map", s.getMap)
+	handle("GET /api/metrics/names", s.getMetricNames)
+	handle("GET /api/metrics/labels", s.getMetricLabels)
+	handle("GET /api/metrics/query", s.queryMetrics)
 	handle("GET /api/explore/{signal}/list", s.exploreList)
 	handle("GET /api/explore/{signal}/histogram", s.exploreHistogram)
 	handle("GET /api/explore/{signal}/facets", s.exploreFacets)
@@ -163,11 +166,26 @@ func (s *Server) do(req *http.Request) ([]byte, error) {
 		return nil, &apiError{http.StatusBadGateway, "the backend returned too much data; try a shorter time range"}
 	}
 	if resp.StatusCode != http.StatusOK {
-		msg := strings.TrimSpace(string(body[:min(len(body), 500)]))
+		msg := errorText(body)
 		if resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusUnprocessableEntity {
 			return nil, badRequest("the backend rejected the query: %s", msg)
 		}
 		return nil, &statusError{resp.StatusCode, fmt.Sprintf("%s returned %s: %s", req.URL.Path, resp.Status, msg)}
 	}
 	return body, nil
+}
+
+// errorText shortens a backend error. The metrics API wraps it in JSON.
+func errorText(body []byte) string {
+	msg := strings.TrimSpace(string(body))
+	var wrapped struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(body, &wrapped) == nil && wrapped.Error != "" {
+		msg = wrapped.Error
+	}
+	if len(msg) > 500 {
+		msg = strings.ToValidUTF8(msg[:500], "") + "…"
+	}
+	return msg
 }

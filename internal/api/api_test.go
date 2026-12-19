@@ -166,3 +166,45 @@ func TestExploreFilters(t *testing.T) {
 		}
 	}
 }
+
+func TestGroupMetrics(t *testing.T) {
+	got := fmt.Sprint(groupMetrics([]string{"d_bucket", "d_sum", "d_count", "orders_total", "lonely_count", "stock"}))
+	if want := "[{d histogram} {lonely_count counter} {orders_total counter} {stock gauge}]"; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+}
+
+func TestQueryMetrics(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"data":{"result":[
+			{"metric":{"service_name":"small"},"values":[[10,"1"],[20,"3"],[30,"NaN"]]},
+			{"metric":{"job":"big"},"values":[[10,"50"]]},
+			{"metric":{"x":"empty"},"values":[[10,"NaN"]]}]}}`)
+	}))
+	defer backend.Close()
+	cfg := config.Default()
+	cfg.Backends.Metrics = backend.URL
+	rec := httptest.NewRecorder()
+	New(cfg).Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/api/metrics/query?query=x", nil))
+	var got struct {
+		Total  int
+		Series []Series
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Total != 2 || got.Series[0].Service != "big" || got.Series[1].Service != "small" {
+		t.Fatalf("want big then small, got %+v", got)
+	}
+	if s := got.Series[1]; s.Avg != 2 || s.Min != 1 || s.Max != 3 || s.Last != 3 {
+		t.Errorf("wrong summary: %+v", s)
+	}
+}
+
+func TestErrorText(t *testing.T) {
+	for in, want := range map[string]string{`{"status":"error","error":"bad query"}`: "bad query", " plain\n": "plain", `{"x":1}`: `{"x":1}`} {
+		if got := errorText([]byte(in)); got != want {
+			t.Errorf("errorText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

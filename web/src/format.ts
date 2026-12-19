@@ -27,3 +27,18 @@ export function serviceColor(service: string, all: string[]): string {
   const i = [...new Set(all)].sort().indexOf(service);
   return i >= 0 && i < 8 ? `var(--series-${i + 1})` : "var(--muted)";
 }
+export function number(v: number): string {
+  const a = Math.abs(v);
+  if (a >= 10_000) return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(v);
+  if (a !== 0 && a < 0.001) return v.toExponential(1);
+  return v.toLocaleString("en", { maximumFractionDigits: a < 1 ? 3 : a < 100 ? 2 : 0 });
+}
+export function bytes(v: number): string {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  while (Math.abs(v) >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${number(v)} ${units[i]}`;
+}

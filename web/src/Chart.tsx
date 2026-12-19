@@ -1,4 +1,4 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Histogram, Point } from "./api";
 import { useBrush } from "./brush";
 import { clock, count } from "./format";
@@ -37,51 +37,72 @@ function TimeAxis({ width, height, range }: { width: number; height: number; ran
   ));
 }
 
-type LineProps = { title: string; points: Point[]; step: number; format: (v: number) => string; color?: string };
+export type Line = { key: string; label: string; color: string; points: Point[] };
+type LineProps = {
+  title: ReactNode;
+  label: string;
+  lines: Line[];
+  step: number;
+  format: (v: number) => string;
+  height?: number;
+  /** Dims every other line. */
+  highlight?: string | null;
+};
+const TIP_ROWS = 10;
 
-/** A single-series chart. Drag to zoom, or click a point to zoom in on it. */
-export function LineChart({ title, points, step, format, color = "var(--series-1)" }: LineProps) {
-  const H = 130;
+/** Lines over time. Drag to zoom, or click to zoom in on one moment. */
+export function LineChart({ title, label, lines, step, format, height: H = 130, highlight = null }: LineProps) {
   const { start, end } = useTime();
   const [box, width] = useWidth();
   const [at, setAt] = useState<number | null>(null);
   const inner = width - PAD.left - PAD.right;
-  const top = niceMax(Math.max(0, ...points.map((p) => p.v)));
+  // Every line comes from one query, so they share their timestamps.
+  const { times, low, top, values } = useMemo(() => {
+    const all = lines.flatMap((l) => l.points);
+    const lo = all.reduce((m, p) => Math.min(m, p.v), 0);
+    return {
+      times: [...new Set(all.map((p) => p.t))].sort((a, b) => a - b),
+      top: niceMax(all.reduce((m, p) => Math.max(m, p.v), 0), lo < 0 ? 0 : 1),
+      low: lo < 0 ? -niceMax(-lo) : 0,
+      values: new Map(lines.map((l) => [l.key, new Map(l.points.map((p) => [p.t, p.v]))])),
+    };
+  }, [lines]);
   const x = (t: number) => PAD.left + (Math.min(Math.max(t - start, 0), end - start) / (end - start)) * inner;
-  const y = (v: number) => H - PAD.bottom - (v / top) * (H - PAD.top - PAD.bottom);
+  const y = (v: number) => H - PAD.bottom - ((v - low) / (top - low)) * (H - PAD.top - PAD.bottom);
   const toTime = (px: number) => start + (Math.min(Math.max(px - PAD.left, 0), inner) / inner) * (end - start);
   const nearest = (t: number) => {
     let best: number | null = null;
-    points.forEach((p, i) => {
-      if (best === null || Math.abs(p.t - t) < Math.abs(points[best]!.t - t)) best = i;
+    times.forEach((v, i) => {
+      if (best === null || Math.abs(v - t) < Math.abs(times[best]! - t)) best = i;
     });
     return best as number | null;
   };
   const pick = (i: number | null) => {
-    const p = i === null ? undefined : points[i];
-    if (p) zoomTo(p.t - Math.max(60, step), p.t + Math.max(60, step));
+    const t = i === null ? undefined : times[i];
+    if (t !== undefined) zoomTo(t - Math.max(60, step), t + Math.max(60, step));
   };
   const brush = useBrush(toTime, zoomTo, (t) => pick(nearest(t)));
-  // Break the line where samples are missing instead of drawing across the gap.
-  const segments: Point[][] = [];
-  points.forEach((p, i) => {
-    if (i === 0 || p.t - points[i - 1]!.t > step * 1.5) segments.push([]);
-    segments.at(-1)!.push(p);
-  });
-  const line = (s: Point[]) => s.map((p, i) => `${i ? "L" : "M"}${x(p.t)},${y(p.v)}`).join("");
-  const active = at === null ? undefined : points[at];
+  const active = at === null ? undefined : times[at];
+  const readout =
+    active === undefined
+      ? []
+      : lines
+          .map((l) => ({ ...l, v: values.get(l.key)!.get(active) }))
+          .filter((l): l is typeof l & { v: number } => l.v !== undefined)
+          .sort((p, q) => q.v - p.v);
+  const ticks = low < 0 ? (top > 0 ? [low, 0, top] : [low, 0]) : H > 200 ? [0, top / 4, top / 2, (top * 3) / 4, top] : [0, top / 2, top];
   const key = (e: KeyboardEvent) => {
     const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0;
-    if (d && points.length) {
+    if (d && times.length) {
       e.preventDefault();
-      setAt((i) => Math.min(points.length - 1, Math.max(0, (i ?? points.length) + d)));
+      setAt((i) => Math.min(times.length - 1, Math.max(0, (i ?? times.length) + d)));
     } else if (e.key === "Enter") pick(at);
   };
   return (
     <section className="card chart">
       <h3>{title}</h3>
       <div ref={box} className="plot" style={{ height: H }}>
-        {points.length === 0 ? (
+        {times.length === 0 ? (
           <p className="empty">No data in this time range</p>
         ) : (
           <svg
@@ -89,14 +110,14 @@ export function LineChart({ title, points, step, format, color = "var(--series-1
             height={H}
             tabIndex={0}
             role="group"
-            aria-label={`${title} over time. Use the arrow keys to read values and Enter to zoom in.`}
+            aria-label={`${label} over time. Use the arrow keys to read values and Enter to zoom in.`}
             {...brush.handlers}
             onPointerMove={(e) => setAt(nearest(toTime(brush.track(e))))}
             onPointerLeave={() => setAt(null)}
             onBlur={() => setAt(null)}
             onKeyDown={key}
           >
-            {[0, top / 2, top].map((v) => (
+            {ticks.map((v) => (
               <g key={v}>
                 <line className="grid" x1={PAD.left} x2={width - PAD.right} y1={y(v)} y2={y(v)} />
                 <text x={PAD.left - 6} y={y(v) + 4} textAnchor="end">
@@ -105,30 +126,67 @@ export function LineChart({ title, points, step, format, color = "var(--series-1
               </g>
             ))}
             <TimeAxis width={width} height={H} range={[start, end]} />
-            {segments.map((s) => (
-              <g key={s[0]!.t}>
-                <path d={`${line(s)}L${x(s.at(-1)!.t)},${y(0)}L${x(s[0]!.t)},${y(0)}Z`} fill={color} opacity={0.12} />
-                <path className="line" d={line(s)} stroke={color} />
-                {s.length === 1 && <circle className="dot" cx={x(s[0]!.t)} cy={y(s[0]!.v)} r={4} fill={color} />}
+            {lines.map((l) => (
+              <g key={l.key} opacity={highlight && highlight !== l.key ? 0.15 : 1}>
+                {segments(l.points, step).map((s) => {
+                  const d = s.map((p, i) => `${i ? "L" : "M"}${x(p.t)},${y(p.v)}`).join("");
+                  return (
+                    <g key={s[0]!.t}>
+                      {lines.length === 1 && (
+                        <path d={`${d}L${x(s.at(-1)!.t)},${y(0)}L${x(s[0]!.t)},${y(0)}Z`} fill={l.color} opacity={0.12} />
+                      )}
+                      <path className="line" d={d} stroke={l.color} />
+                      {s.length === 1 && <circle className="dot" cx={x(s[0]!.t)} cy={y(s[0]!.v)} r={4} fill={l.color} />}
+                    </g>
+                  );
+                })}
               </g>
             ))}
-            {active && (
-              <>
-                <line className="cross" x1={x(active.t)} x2={x(active.t)} y1={PAD.top} y2={H - PAD.bottom} />
-                <circle className="dot" cx={x(active.t)} cy={y(active.v)} r={4} fill={color} />
-              </>
-            )}
+            {active !== undefined && <line className="cross" x1={x(active)} x2={x(active)} y1={PAD.top} y2={H - PAD.bottom} />}
+            {readout.map((l) => (
+              <circle key={l.key} className="dot" cx={x(active!)} cy={y(l.v)} r={4} fill={l.color} />
+            ))}
             <Selection drag={brush.drag} height={H} />
           </svg>
         )}
-        {active && (
-          <div className="tip" role="status" style={{ left: clampTip(x(active.t), width) }}>
-            <strong>{format(active.v)}</strong> {clock(new Date(active.t * 1000))}
+        {active !== undefined && readout.length > 0 && (
+          <div className={`tip ${lines.length > 1 ? "col" : ""}`} role="status" style={tipPlace(x(active), width, lines.length > 1)}>
+            {lines.length > 1 ? (
+              <>
+                <span>{clock(new Date(active * 1000))}</span>
+                {readout.slice(0, TIP_ROWS).map((l) => (
+                  <span key={l.key}>
+                    <i className="stroke" style={{ background: l.color }} /> <strong>{format(l.v)}</strong> {l.label}
+                  </span>
+                ))}
+                {readout.length > TIP_ROWS && <span>and {readout.length - TIP_ROWS} more</span>}
+              </>
+            ) : (
+              <>
+                <strong>{format(readout[0]!.v)}</strong> {clock(new Date(active * 1000))}
+              </>
+            )}
           </div>
         )}
       </div>
     </section>
   );
+}
+
+/** Breaks a line where samples are missing, instead of drawing across the gap. */
+function segments(points: Point[], step: number): Point[][] {
+  const out: Point[][] = [];
+  points.forEach((p, i) => {
+    if (i === 0 || p.t - points[i - 1]!.t > step * 1.5) out.push([]);
+    out.at(-1)!.push(p);
+  });
+  return out;
+}
+
+/** Wide tooltips sit beside the crosshair, so they never cover it. */
+function tipPlace(x: number, width: number, beside: boolean) {
+  if (!beside) return { left: clampTip(x, width) };
+  return x > width / 2 ? { right: width - x + 12, transform: "none" } : { left: x + 12, transform: "none" };
 }
 
 const STACK = ["error", "warn", "info", "ok", "debug", ""];
@@ -228,8 +286,8 @@ function Selection({ drag, height }: { drag: [number, number] | null; height: nu
 
 const clampTip = (x: number, width: number) => Math.min(Math.max(x, 70), width - 70);
 
-function niceMax(v: number): number {
-  if (v <= 0) return 1;
+function niceMax(v: number, empty = 1): number {
+  if (v <= 0) return empty;
   const mag = 10 ** Math.floor(Math.log10(v));
   return ([1, 1.5, 2, 3, 4, 5, 6, 8, 10].find((n) => n * mag >= v) ?? 10) * mag;
 }

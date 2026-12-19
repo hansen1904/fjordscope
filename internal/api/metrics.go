@@ -117,7 +117,7 @@ func (s *Server) getServiceMetrics(r *http.Request) (any, error) {
 		return nil, err
 	}
 	service := r.PathValue("service")
-	step := max(15, int(tr.end.Sub(tr.start).Seconds())/120)
+	step := metricStep(tr)
 	window := fmt.Sprintf("[%ds]", max(60, step))
 	h := s.cfg.Metrics.DurationHistogram
 	all, failed := s.selector(service, ""), s.selector(service, s.cfg.Metrics.ErrorFilter)

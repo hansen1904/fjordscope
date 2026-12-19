@@ -10,6 +10,16 @@ export type Service = {
 };
 export type Point = { t: number; v: number };
 export type Metrics = { step: number; series: { rate: Point[]; errorRatio: Point[]; p95: Point[] } };
+export type Metric = { name: string; type: "histogram" | "counter" | "gauge" };
+export type Series = {
+  labels: Record<string, string>;
+  service: string;
+  points: Point[];
+  avg: number;
+  min: number;
+  max: number;
+  last: number;
+};
 export type Log = {
   time: string;
   message: string;

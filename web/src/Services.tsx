@@ -140,14 +140,32 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
               View logs
             </a>
           )}
+          {config.metrics && (
+            <a className="button" href={href(["metrics"])}>
+              View metrics
+            </a>
+          )}
         </div>
       </div>
       {metrics.error && <p className="notice error">✕ Metrics: {metrics.error}</p>}
       {metrics.data && (
         <div className="charts">
-          <LineChart title="Requests" points={metrics.data.series.rate} step={metrics.data.step} format={rate} />
-          <LineChart title="Error rate" points={metrics.data.series.errorRatio} step={metrics.data.step} format={percent} color="var(--critical)" />
-          <LineChart title="p95 latency" points={metrics.data.series.p95} step={metrics.data.step} format={seconds} />
+          {(
+            [
+              ["Requests", "rate", rate, "var(--series-1)"],
+              ["Error rate", "errorRatio", percent, "var(--critical)"],
+              ["p95 latency", "p95", seconds, "var(--series-1)"],
+            ] as const
+          ).map(([title, key, format, color]) => (
+            <LineChart
+              key={key}
+              title={title}
+              label={title}
+              lines={[{ key, label: title, color, points: metrics.data!.series[key] }]}
+              step={metrics.data!.step}
+              format={format}
+            />
+          ))}
         </div>
       )}
       {(edges.some((e) => e.parent === name) || edges.some((e) => e.child === name)) && (

@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { type Config, useApi } from "./api";
 import { Explorer } from "./Explorer";
+import { MetricsExplorer } from "./MetricsExplorer";
 import { href, useRoute } from "./route";
 import { ServiceList, ServiceMap, ServicePage } from "./Services";
 import { TimePicker, TimeProvider } from "./time";
@@ -9,6 +10,7 @@ import { TraceView } from "./TraceView";
 const ICONS: Record<string, string> = {
   services: "M4 5h16v5H4zM4 14h16v5H4z",
   map: "M5 4h5v5H5zM14 15h5v5h-5zM7.5 9v8.5H14",
+  metrics: "M4 19h16M5 15l5-6 4 4 5-8",
   traces: "M4 6h10M8 12h12M12 18h6",
   logs: "M5 5h14M5 10h14M5 15h14M5 20h8",
 };
@@ -30,6 +32,7 @@ function Shell({ config }: { config: Config }) {
   const nav = [
     ["services", "Services", true],
     ["map", "Service Map", config.traces],
+    ["metrics", "Metrics", config.metrics],
     ["traces", "Traces", config.traces],
     ["logs", "Logs", config.logs],
   ] as const;
@@ -44,6 +47,7 @@ function Shell({ config }: { config: Config }) {
     body = <ServicePage key={arg} name={arg} config={config} />;
   } else if (page === "services") body = <ServiceList />;
   else if (page === "map" && config.traces) body = <ServiceMap />;
+  else if (page === "metrics" && config.metrics) body = <MetricsExplorer config={config} />;
   else if (page === "traces" && config.traces) body = <Explorer key="spans" signal="spans" config={config} />;
   else if (page === "logs" && config.logs) body = <Explorer key="logs" signal="logs" config={config} />;
   else if (page === "trace" && arg) {

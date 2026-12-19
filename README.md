@@ -41,6 +41,9 @@ The demo services log in different ways on purpose:
 - **Service map:** calls between services. It needs VictoriaTraces to run with
   the experimental `-servicegraph.enableTask=true` flag, and spans of both kinds,
   client and server.
+- **Metrics explorer:** pick a metric, choose how to aggregate, group and filter
+  it, or edit the query as [MetricsQL](https://docs.victoriametrics.com/metricsql/).
+  Types and units are guessed from the Prometheus naming conventions.
 - **Traces and logs explorers:** filters with counts, a volume histogram, and a
   side panel that keeps your place in the list. Press `j` and `k` to move between
   entries and `Esc` to close.
@@ -97,7 +100,8 @@ HTTP goes to:
 
 ```sh
 go test ./...
-cd web && npm run dev   # proxies /api to localhost:8080
+cd web && npm test
+npm run dev   # proxies /api to localhost:8080
 ```
 
 ## License
