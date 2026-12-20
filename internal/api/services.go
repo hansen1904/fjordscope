@@ -212,14 +212,16 @@ func (s *Server) serviceNumbers(ctx context.Context, tr timeRange, env string) (
 	all, failed := s.selector("", env, ""), s.selector("", env, s.cfg.Metrics.ErrorFilter)
 	seconds := int(tr.end.Sub(tr.start).Seconds())
 	step := max(15, seconds/trendPoints)
+	// increase, unlike rate, does not count a series that started inside the
+	// window as if it ran all along. Otherwise a new release counts twice.
 	expr := func(kind, window int) string {
 		switch kind {
 		case kindRequests:
-			return fmt.Sprintf("sum by (%s) (rate(%s_count%s[%ds]))", by, h, all, window)
+			return fmt.Sprintf("sum by (%s) (increase(%s_count%s[%ds])) / %d", by, h, all, window, window)
 		case kindErrors:
-			return fmt.Sprintf("sum by (%s) (rate(%s_count%s[%ds]))", by, h, failed, window)
+			return fmt.Sprintf("sum by (%s) (increase(%s_count%s[%ds])) / %d", by, h, failed, window, window)
 		}
-		return fmt.Sprintf("histogram_quantile(0.95, sum by (%s, le) (rate(%s_bucket%s[%ds])))", by, h, all, window)
+		return fmt.Sprintf("histogram_quantile(0.95, sum by (%s, le) (increase(%s_bucket%s[%ds])))", by, h, all, window)
 	}
 	start, end := strconv.FormatInt(tr.start.Unix(), 10), strconv.FormatInt(tr.end.Unix(), 10)
 	var now, trend [3]valuesByPlace
@@ -270,7 +272,7 @@ func (s *Server) serviceNumbers(ctx context.Context, tr timeRange, env string) (
 	out := map[place]Service{}
 	for p := range now[kindRequests] {
 		svc := Service{
-			Rate: at(now[kindRequests], p, tr.end.Unix()), ErrorRatio: ratio(now, p, tr.end.Unix()), P95: at(now[kindP95], p, tr.end.Unix()),
+			Rate: mean(trend[kindRequests][p]), ErrorRatio: ratio(now, p, tr.end.Unix()), P95: at(now[kindP95], p, tr.end.Unix()),
 		}
 		for _, t := range times {
 			svc.RateTrend = append(svc.RateTrend, at(trend[kindRequests], p, t))
@@ -280,6 +282,20 @@ func (s *Server) serviceNumbers(ctx context.Context, tr timeRange, env string) (
 		out[p] = svc
 	}
 	return out, nil
+}
+
+// mean is the average over the time a service was seen, which can be shorter
+// than the time range.
+func mean(points map[int64]float64) *float64 {
+	if len(points) == 0 {
+		return nil
+	}
+	sum := 0.0
+	for _, v := range points {
+		sum += v
+	}
+	sum /= float64(len(points))
+	return &sum
 }
 
 // Release is a version of a service and when it was first seen.
@@ -298,17 +314,18 @@ func (s *Server) getServiceMetrics(r *http.Request) (any, error) {
 	}
 	service, env := r.PathValue("service"), r.URL.Query().Get("env")
 	step := metricStep(tr)
-	window := fmt.Sprintf("[%ds]", max(60, step))
+	width := max(60, step)
+	window := fmt.Sprintf("[%ds]", width)
 	h := s.cfg.Metrics.DurationHistogram
 	all, failed := s.selector(service, env, ""), s.selector(service, env, s.cfg.Metrics.ErrorFilter)
-	total := fmt.Sprintf("sum(rate(%s_count%s%s))", h, all, window)
+	total := fmt.Sprintf("sum(increase(%s_count%s%s))", h, all, window)
 	quantile := func(q string) string {
-		return fmt.Sprintf("histogram_quantile(%s, sum by (le) (rate(%s_bucket%s%s)))", q, h, all, window)
+		return fmt.Sprintf("histogram_quantile(%s, sum by (le) (increase(%s_bucket%s%s)))", q, h, all, window)
 	}
 	versions := labelNames(s.cfg.Fields.Version)
 	names := []string{"rate", "errorRatio", "p50", "p95", "p99", "versions"}
 	queries := []string{
-		total, fmt.Sprintf("(sum(rate(%s_count%s%s)) default 0) / %s", h, failed, window, total),
+		fmt.Sprintf("%s / %d", total, width), fmt.Sprintf("(sum(increase(%s_count%s%s)) default 0) / %s", h, failed, window, total),
 		quantile("0.5"), quantile("0.95"), quantile("0.99"),
 		fmt.Sprintf("count by (%s) (%s_count%s)", strings.Join(versions, ", "), h, all),
 	}

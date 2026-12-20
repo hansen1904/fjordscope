@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -28,6 +29,9 @@ type Log struct {
 	TraceID     string            `json:"traceId"`
 	SpanID      string            `json:"spanId"`
 	Fields      map[string]string `json:"fields"`
+	// Resource names the fields that say what wrote the entry, rather than what
+	// happened. VictoriaLogs uses them to group entries into streams.
+	Resource []string `json:"resource"`
 	// Approximate is set when the entry has no trace ID and was matched on
 	// service and time instead.
 	Approximate bool `json:"approximate"`
@@ -64,9 +68,20 @@ func (s *Server) searchLogs(ctx context.Context, query, filter string, start, en
 	return logs, err
 }
 
+// streamLabel finds the names in a stream like {service.name="web",env="prod"}.
+var streamLabel = regexp.MustCompile(`[{,]([^{},="]+)="`)
+
 func (s *Server) toLog(f map[string]string) Log {
 	t, _ := time.Parse(time.RFC3339Nano, f["_time"])
+	resource := []string{}
+	for _, m := range streamLabel.FindAllStringSubmatch(f["_stream"], -1) {
+		if _, ok := f[m[1]]; ok {
+			resource = append(resource, m[1])
+		}
+	}
 	l := Log{
+		Resource: resource,
+
 		Time: t, Message: f["_msg"], Fields: f,
 		Service: firstField(f, s.cfg.Fields.Service),
 		Level:   s.level(f),
@@ -187,6 +202,9 @@ func (s *Server) getLogContext(r *http.Request) (any, error) {
 	}
 	if len(filters) == 0 {
 		return nil, badRequest("at least one filter is required")
+	}
+	if env := r.URL.Query().Get("env"); env != allEnvironments {
+		filters = append(filters, environmentFilter(sig.environment, env))
 	}
 	// The end of a range is exclusive and the start is inclusive, so the entry
 	// itself comes first in the second half.

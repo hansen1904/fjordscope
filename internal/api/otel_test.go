@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/hansen1904/fjordscope/internal/config"
@@ -22,6 +23,15 @@ func TestLevels(t *testing.T) {
 		if got := s.level(map[string]string{"severity_text": tc.level, "severity_number": tc.number}); got != tc.want {
 			t.Errorf("level %q number %q: got %q, want %q", tc.level, tc.number, got, tc.want)
 		}
+	}
+}
+
+func TestLogResource(t *testing.T) {
+	l := New(config.Default()).toLog(map[string]string{
+		"_stream": `{service.name="web",note="a=b,c=\"d\"",gone="x"}`, "service.name": "web", "note": `a=b,c="d"`, "order": "1",
+	})
+	if got := fmt.Sprint(l.Resource); got != "[service.name note]" {
+		t.Errorf("got %s", got)
 	}
 }
 
@@ -125,5 +135,42 @@ func TestServices(t *testing.T) {
 	load("/api/status", &status)
 	if fmt.Sprint(status) != "map[logs:failed metrics:connected traces:off]" {
 		t.Errorf("wrong status: %v", status)
+	}
+}
+
+// TestRateQueries guards against rate(), which counts a release twice: the
+// series of the old and the new version both count as if they ran all along.
+func TestRateQueries(t *testing.T) {
+	var mu sync.Mutex
+	var queries []string
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		queries = append(queries, r.FormValue("query"))
+		fmt.Fprintln(w, `{"data":{"result":[]}}`)
+	}))
+	defer backend.Close()
+	cfg := config.Default()
+	cfg.Backends = config.Backends{Metrics: backend.URL}
+	for _, path := range []string{"/api/services", "/api/services/pay/metrics"} {
+		New(cfg).Handler().ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", path+"?start=1000&end=2000", nil))
+	}
+	if all := strings.Join(queries, "\n"); strings.Contains(all, "rate(") || !strings.Contains(all, "increase(") {
+		t.Errorf("want increase instead of rate:\n%s", all)
+	}
+}
+
+func TestLogContextStaysInEnvironment(t *testing.T) {
+	var query string
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		query = fmt.Sprint(r.Form)
+	}))
+	defer backend.Close()
+	cfg := config.Default()
+	cfg.Backends = config.Backends{Logs: backend.URL}
+	New(cfg).Handler().ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/logs/context?time=2026-01-31T12:00:00Z&f=service=pay&env=prod", nil))
+	if !strings.Contains(query, `:="prod"`) || !strings.Contains(query, `:="pay"`) {
+		t.Errorf("want both filters in the query, got %s", query)
 	}
 }

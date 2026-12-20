@@ -26,6 +26,7 @@ const (
 const (
 	fieldService = "service"
 	fieldLevel   = "level"  // logs
+	fieldTrace   = "trace"  // logs, the trace ID
 	fieldStatus  = "status" // spans
 
 	fieldDuration = "duration" // spans, in the ranges of durationRanges
@@ -229,6 +230,8 @@ func (s *Server) fieldFilter(sig signal, field, value string) string {
 	switch {
 	case field == fieldService:
 		return anyField(sig.services, value)
+	case field == fieldTrace && sig.name == "logs":
+		return anyField(s.cfg.Fields.TraceID, value)
 	case field == fieldStatus && sig.name == "spans":
 		if value == "error" {
 			return `status_code:="2"`
