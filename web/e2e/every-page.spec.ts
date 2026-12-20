@@ -1,0 +1,32 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, FAILED, test } from "./fake-api";
+
+const PAGES = {
+  services: ["/#/services", ".services tbody tr"],
+  service: ["/#/services/payment?env=prod", ".charts svg"],
+  map: ["/#/map", ".map a"],
+  metrics: ["/#/metrics?env=prod&by=service_name", ".metric-main tbody tr"],
+  logs: ["/#/logs?range=30m", ".list tbody tr"],
+  traces: ["/#/traces?range=30m", ".list tbody tr"],
+  "flame graph": [`/#/trace/${FAILED}`, ".trace-summary"],
+  waterfall: [`/#/trace/${FAILED}?view=waterfall`, ".trace-summary"],
+} as const;
+
+for (const [name, [url, ready]] of Object.entries(PAGES)) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    test(`${name} has no accessibility problems in ${colorScheme} mode`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await page.goto(url);
+      await expect(page.locator(ready).first()).toBeVisible();
+      const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      expect(violations.map((v) => `${v.id}: ${v.help} (${v.nodes.length}) ${v.nodes.slice(0, 3).map((n) => n.html.slice(0, 160)).join(" | ")}`)).toEqual([]);
+    });
+  }
+  test(`${name} fits a small screen`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto(url);
+    await expect(page.locator(ready).first()).toBeAttached();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await expect(page.getByRole("navigation", { name: "Main" }).getByTitle("Logs")).toBeVisible();
+  });
+}

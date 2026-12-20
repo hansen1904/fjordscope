@@ -7,6 +7,85 @@ stored in VictoriaMetrics, VictoriaLogs and VictoriaTraces.
 
 > **Status: early development.** Nothing here is ready for production use.
 
+## Try the demo
+
+You need Docker. This starts the three databases, a traffic generator and Fjordscope:
+
+```sh
+docker compose up --build
+```
+
+Open <http://localhost:8080>. New traces take about 30 seconds to appear.
+
+In the demo, payments become slow and start failing for one minute in every
+five. To find out why:
+
+1. Open **payment** in prod and drag across a spike in the latency chart.
+2. Choose **View traces**, tick **Error** under Status, and open a span.
+3. Choose **Open full trace**. The red line says where the error started, and
+   the **Logs & events** tab of that span says why.
+
+The service map fills in after a minute or two.
+
+The demo services log in different ways on purpose:
+
+| Service | Format | Service field | Trace ID field |
+|---|---|---|---|
+| storefront, checkout | OpenTelemetry | `service.name` | `trace_id` |
+| payment | JSON lines | `app` | `traceId` |
+| inventory | JSON lines | `service_name` | none |
+
+## Features
+
+- **Services:** request rate, error rate and latency per environment, with the
+  releases, operations and dependencies of each service.
+- **Service map:** calls between services. It needs VictoriaTraces to run with
+  the experimental `-servicegraph.enableTask=true` flag, and spans of both kinds,
+  client and server.
+- **Metrics explorer:** pick a metric, choose how to aggregate, group and filter
+  it, or edit the query as [MetricsQL](https://docs.victoriametrics.com/metricsql/).
+  Types and units are guessed from the Prometheus naming conventions.
+- **Traces and logs explorers:** filters with counts, a volume histogram, and a
+  side panel that keeps your place in the list. Press `j` and `k` to move between
+  entries and `Esc` to close.
+- **Trace view:** flame graph and waterfall, where an error started, time per
+  service, span events and links, and the logs of each span.
+- **Light and dark theme**, following the system unless you choose one.
+- **Shareable links:** environment, time range, filters and search are all in the URL.
+
+The search box takes plain words or [LogsQL](https://docs.victoriametrics.com/victorialogs/logsql/).
+
+## Use your own databases
+
+Copy `fjordscope.example.yml` to `fjordscope.yml`, set the URLs and run:
+
+```sh
+(cd web && npm ci && npm run build)
+go build -o fjordscope .
+./fjordscope -config fjordscope.yml
+```
+
+**Fjordscope has no login.** It listens on localhost by default. Anyone who can
+reach it can read all the data it can query, so put it behind an authenticating
+proxy before exposing it.
+
+## Send data
+
+Fjordscope only reads. Data goes straight to the databases, optionally through
+one `vmauth` endpoint as in [the demo](deploy/demo/vmauth.yml). There, OTLP over
+HTTP goes to:
+
+- `/metrics/insert/opentelemetry/v1/metrics`
+- `/logs/insert/opentelemetry/v1/logs` (protobuf only)
+- `/traces/insert/opentelemetry/v1/traces`
+
+## How logs are linked to traces
+
+1. Logs whose trace ID matches, under any name listed in `fields.trace_id`.
+2. For services with no such logs, entries without a trace ID that were written
+   while that service was handling the trace. They are marked **approximate**,
+   because under concurrent load they may belong to another request.
+
 ## Goals
 
 - **Connect what you have.** Point Fjordscope at existing databases. Each one is optional.
@@ -19,6 +98,12 @@ stored in VictoriaMetrics, VictoriaLogs and VictoriaTraces.
 
 - A general dashboard builder. Grafana and Perses already do this well.
 - Support for other storage backends.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project, test a
+change and send it in.
 
 ## License
 

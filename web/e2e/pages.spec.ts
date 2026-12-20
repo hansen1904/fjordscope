@@ -1,0 +1,73 @@
+import { drag, expect, param, test } from "./fake-api";
+
+test("services list problems first, per environment", async ({ page }) => {
+  await page.goto("/#/services");
+  const rows = page.locator(".services tbody tr");
+  await expect(rows).toHaveCount(9);
+  await expect(rows.first()).toContainText("payment");
+  await expect(rows.first()).toContainText("9%");
+  await page.getByRole("combobox", { name: /environment/i }).click();
+  await page.getByRole("option", { name: "staging" }).click();
+  await expect(rows).toHaveCount(4);
+  await page.getByRole("combobox", { name: "Sort" }).click();
+  await page.getByRole("option", { name: "Name" }).click();
+  await expect(rows.first()).toContainText("checkout");
+  await rows.first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("checkout");
+  expect(param(page, "env")).toBe("staging");
+});
+
+test("a time selected in a service chart leads to its traces and logs", async ({ page }) => {
+  await page.goto("/#/services/payment?env=prod");
+  await expect(page.getByText("7% of calls to api.cardpay.example fail")).toBeVisible();
+  await drag(page, ".charts svg", 0.5, 0.8);
+  const actions = page.getByRole("group", { name: "Selected time" });
+  for (const name of ["View traces", "View logs"]) {
+    await expect(actions.getByRole("link", { name })).toHaveAttribute("href", /(?=.*env=prod)(?=.*from=\d+)(?=.*to=\d+)(?=.*service%3Dpayment)/);
+  }
+  await actions.getByRole("button", { name: "Zoom in" }).click();
+  await expect.poll(() => param(page, "from")).not.toBe("");
+});
+
+test("the service map leads to a service", async ({ page }) => {
+  await page.goto("/#/map");
+  const map = page.locator(".map");
+  await expect(map.locator("a")).toHaveCount(4);
+  await map.locator("a", { hasText: "payment" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("payment");
+});
+
+test("the metrics builder limits its query to the environment", async ({ page }) => {
+  await page.goto("/#/metrics?env=prod");
+  const query = page.locator(".query");
+  await expect(query).toContainText('deployment_environment_name="prod"');
+  await page.getByRole("combobox", { name: "Group by" }).click();
+  await page.getByRole("option", { name: "service_name" }).click();
+  await expect(page.locator(".metric-main tbody tr")).toHaveCount(4);
+  await page.getByRole("combobox", { name: "Filter label" }).click();
+  await page.getByRole("option", { name: "service_name" }).click();
+  await page.getByRole("option", { name: "payment" }).click();
+  await expect(query).toContainText('service_name="payment"');
+  await page.getByRole("button", { name: "Edit as MetricsQL" }).click();
+  await expect(page.getByText("not limited to the chosen environment")).toBeVisible();
+});
+
+test("the setup page shows the state of each database", async ({ page }) => {
+  await page.route("**/api/names*", (r) => r.fulfill({ json: { services: [], environments: [], notSet: false, warnings: [] } }));
+  await page.route("**/api/services?*", (r) => r.fulfill({ json: { services: [], warnings: [] } }));
+  await page.goto("/#/services");
+  await expect(page.getByText("Waiting for the first data")).toBeVisible();
+  await expect(page.locator(".connections li")).toHaveText([/VictoriaMetrics.*Connected/, /VictoriaLogs.*Not connected/, /VictoriaTraces.*Not set up/]);
+  await page.getByRole("button", { name: "look at the last 7 days" }).click();
+  await expect.poll(() => param(page, "range")).toBe("7d");
+});
+
+test("the chosen theme is kept", async ({ page }) => {
+  await page.goto("/#/services");
+  await page.getByRole("button", { name: "System theme" }).click();
+  await page.getByRole("button", { name: "Light theme" }).click();
+  const html = page.locator("html");
+  await expect(html).toHaveAttribute("data-theme", "dark");
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "dark");
+});

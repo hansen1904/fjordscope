@@ -1,0 +1,4 @@
+backends:
+  metrics: http://127.0.0.1:8427/metrics/select
+  logs: http://127.0.0.1:8427/logs
+  traces: http://127.0.0.1:8427/traces

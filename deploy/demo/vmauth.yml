@@ -1,0 +1,13 @@
+# One endpoint for everything. Agents write to /<signal>/insert/...,
+# Fjordscope reads from /<signal>/select/...
+unauthorized_user:
+  url_map:
+    - src_paths: ["/metrics/(select|insert)/.*"]
+      url_prefix: "http://victoriametrics:8428/"
+      drop_src_path_prefix_parts: 2
+    - src_paths: ["/logs/(select|insert)/.*"]
+      url_prefix: "http://victorialogs:9428/"
+      drop_src_path_prefix_parts: 1
+    - src_paths: ["/traces/(select|insert)/.*"]
+      url_prefix: "http://victoriatraces:10428/"
+      drop_src_path_prefix_parts: 1
