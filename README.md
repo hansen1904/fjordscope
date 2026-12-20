@@ -99,13 +99,11 @@ HTTP goes to:
 - A general dashboard builder. Grafana and Perses already do this well.
 - Support for other storage backends.
 
-## Development
+## Contributing
 
-```sh
-go test ./...
-cd web && npm test
-npm run dev   # proxies /api to localhost:8080
-```
+Bug reports, ideas and pull requests are welcome.
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up the project, test a
+change and send it in.
 
 ## License
 

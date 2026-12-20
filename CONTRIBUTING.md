@@ -1,0 +1,113 @@
+# Contributing to Fjordscope
+
+Thank you for helping. Bug reports, ideas, documentation and code are all
+welcome. Fjordscope is in early development, so things still change quickly.
+
+## Report a bug or suggest something
+
+[Open an issue](https://github.com/hansen1904/fjordscope/issues). For a bug, say:
+
+- what you did, what you expected and what happened instead
+- how you run Fjordscope, and the versions of your databases
+- what kind of data you send, such as OpenTelemetry or JSON lines
+
+Remove passwords, tokens, internal addresses and customer data from logs and
+screenshots first. Issues are public.
+
+**Found a security problem?** Don't put the details in an issue. Open one that
+only asks for a private way to get in touch.
+
+## Before you write code
+
+Small fixes can go straight to a pull request. For anything larger, open an
+issue first, so that you don't spend time on something that doesn't fit. The
+[goals and non-goals](README.md#goals) say what does.
+
+## Set up
+
+You need Git, Docker, Go and Node.js. The versions in use are in
+[go.mod](go.mod) and the [Dockerfile](Dockerfile).
+
+1. Fork the repository on GitHub, then clone your fork:
+
+   ```sh
+   git clone https://github.com/YOUR-NAME/fjordscope.git
+   cd fjordscope
+   git switch -c my-change
+   ```
+
+2. Start the demo. It has databases, traffic and Fjordscope itself on
+   <http://localhost:8080>:
+
+   ```sh
+   docker compose up --build -d
+   ```
+
+3. Work on the part you want to change:
+
+   - **The UI:** this starts a development server that reloads as you edit and
+     uses the API of the demo. Open the address it prints.
+
+     ```sh
+     cd web
+     npm ci
+     npm run dev
+     ```
+
+   - **The Go code:** rebuild the demo after a change.
+
+     ```sh
+     docker compose up --build -d fjordscope
+     ```
+
+Stop the demo with `docker compose down`.
+
+## Where things are
+
+| Path | What it is |
+|---|---|
+| `internal/api` | The API, which turns requests into database queries |
+| `internal/config` | The configuration file and its defaults |
+| `web/src` | The UI, in React and TypeScript |
+| `web/src/ds` | The design system: colours, spacing and components |
+| `demo` | The services that make the demo data |
+| `docs/opentelemetry.md` | How Fjordscope reads OpenTelemetry data |
+
+## Guidelines
+
+- **Read only.** Fjordscope never writes to the databases.
+- **Expect different names.** Don't assume a field is called `service.name`.
+  Use the field mapping in the configuration.
+- **Treat telemetry as untrusted.** Anyone who can send data chooses what is in
+  it. Quote values in queries, and never show them as HTML.
+- **Use the design system** for colours and components. Red and amber are only
+  for problems. Check your change in both the light and the dark theme.
+- **Keep dependencies few.** Say in the pull request why a new one is needed.
+- **Add a test** when you fix a bug or change how something behaves.
+
+## Check your change
+
+```sh
+gofmt -l .        # should print nothing
+go vet ./...
+go test ./...
+cd web
+npm test
+npm run build     # checks the types too
+```
+
+These don't run automatically on GitHub yet, so please run them yourself.
+
+## Open a pull request
+
+- Keep it to one change, and explain what it does and why.
+- Link the issue, if there is one.
+- Add a screenshot if it changes how something looks.
+
+Pull requests go to `main`. The maintainer,
+[@hansen1904](https://github.com/hansen1904), reviews every one, and it can only
+be merged after that approval. If you push more commits after an approval, it
+needs a new one.
+
+By contributing, you agree that your work is licensed under
+[Apache-2.0](LICENSE), like the rest of the project.
