@@ -85,16 +85,18 @@ function MapView() {
             // The worst environment decides when several are shown.
             const s = services.get(name)?.toSorted((a, b) => (b.errorRatio ?? 0) - (a.errorRatio ?? 0))[0];
             const bad = s !== undefined && isBad(s);
+            const numbers = s?.rate == null ? "no metrics" : `${rate(s.rate)} · ${percent(s.errorRatio ?? 0)} errors`;
             return (
-              <a key={name} href={href(["services", name])} aria-label={`${name}${bad ? ", high error rate" : ""}`}>
+              <a key={name} href={href(["services", name])}>
+                {name.length > 20 && <title>{`${name} ${numbers}`}</title>}
                 <rect className={bad ? "bad" : ""} x={p.x} y={p.y} width={NODE.w} height={NODE.h} rx={4} />
                 <rect className="edge-color" x={p.x} y={p.y} width={4} height={NODE.h} rx={2} style={{ fill: slotColor(slot(name)) }} />
                 <text className="title" x={p.x + 12} y={p.y + 22}>
                   {bad && "✕ "}
                   {name.length > 20 ? `${name.slice(0, 19)}…` : name}
-                </text>
+                </text>{" "}
                 <text x={p.x + 12} y={p.y + 40}>
-                  {s?.rate == null ? "no metrics" : `${rate(s.rate)} · ${percent(s.errorRatio ?? 0)} errors`}
+                  {numbers}
                 </text>
               </a>
             );

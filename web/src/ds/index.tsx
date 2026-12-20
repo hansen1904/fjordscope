@@ -1165,7 +1165,7 @@ export const SpanBar = React.forwardRef<HTMLButtonElement, SpanBarProps>(functio
   const errText = error === 'origin' ? ', error started here' : error === 'passed' ? ', passed on an error from a child span' : '';
   const grouped = count != null && count > 1;
   const label = grouped ? `${name} × ${count}` : name;
-  const full = tooltip ?? `${label}, ${service}, ${duration}${errText}`;
+  const full = tooltip ?? `${label} ${service} · ${duration}${errText}`;
   return (
     <button
       ref={ref}
@@ -1181,6 +1181,7 @@ export const SpanBar = React.forwardRef<HTMLButtonElement, SpanBarProps>(functio
       {content !== 'none' && error === 'origin' && <span className="fs-span-origin">{ic(CircleX, 12)}</span>}
       {content !== 'none' && error === 'passed' && <span className="fs-span-passed">{ic(CircleX, 12)}</span>}
       {content === 'label' && <span className="fs-span-name">{label}</span>}
+      {/* The space keeps the words apart for screen readers. */}{' '}
       {content === 'label' && <span className="fs-span-meta">{service} · {duration}</span>}
       {content === 'duration' && <span className="fs-span-meta">{duration}</span>}
     </button>
@@ -1361,11 +1362,11 @@ export function AttributeList({ groups, onFilter, onCopy, onOpen, searchFrom = 1
                       <div key={a.key} className={cx('fs-attr', previewKey === a.key && 'is-preview')}>
                         <dt title={a.key}>{a.key}</dt>
                         <dd>{open ? <button type="button" className="fs-attr-link" onClick={open}>{v}</button> : v}</dd>
-                        <div className="fs-attr-acts">
+                        <dd className="fs-attr-acts">
                           <Tooltip content="Copy value"><Button size="sm" variant="ghost" iconOnly icon={ic(Copy, 12)} onClick={() => copy(v, a.key, a.key)}>Copy {a.key}</Button></Tooltip>
                           {onFilter && <Tooltip content={`Filter on ${a.key}`}><Button size="sm" variant="ghost" iconOnly icon={ic(Plus, 12)} onClick={() => onFilter(a.key, v, false, g.jsonKey)}>Filter on {a.key}</Button></Tooltip>}
                           {onFilter && <Tooltip content={`Exclude ${a.key}`}><Button size="sm" variant="ghost" iconOnly icon={ic(Minus, 12)} onClick={() => onFilter(a.key, v, true, g.jsonKey)}>Exclude {a.key}</Button></Tooltip>}
-                        </div>
+                        </dd>
                       </div>
                     );
                   })}
