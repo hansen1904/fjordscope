@@ -1,356 +1,356 @@
-import { type KeyboardEvent, useEffect, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Config, type Facet, type Histogram, type Log, type SpanRow, useApi } from "./api";
-import { Attributes } from "./Attributes";
-import { groupColor, VolumeChart } from "./Chart";
+import { Button, Checkbox, FilterChip, type FilterGroup, FilterList, icons, Input, Kbd, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
+import { fieldLabel, formatFilter, parseFilter, valueLabel } from "./fields";
 import { clock, count, dateTime, duration } from "./format";
-import { Panel } from "./Panel";
-import { href, setParams, useRoute } from "./route";
+import { LogPanel } from "./LogPanel";
+import { slotColor, useSlot } from "./names";
+import { setParams, useRoute } from "./route";
+import { SpanPanel } from "./SpanPanel";
 import { useTime } from "./time";
-import { Level, TraceView } from "./TraceView";
+import { icon, LevelBadge, levelTone, Notice, Page, ServiceName, useKeys } from "./ui";
+import { Volume } from "./Volume";
 
 type Signal = "logs" | "spans";
-/** Facets that start open. Others start closed to keep the sidebar short. */
-const OPEN = ["service", "level", "status", "name", "span_attr:http.response.status_code"];
-const LABELS: Record<string, string> = { service: "Service", level: "Level", status: "Status", name: "Operation" };
-export const fieldLabel = (f: string) => LABELS[f] ?? f.replace(/^(span|resource)_attr:/, "");
+type Row = Log | SpanRow;
 
-const split = (f: string) => {
-  const i = f.indexOf("=");
-  return { field: f.slice(0, i), value: f.slice(i + 1) };
+const searchQuery = (params: URLSearchParams, time: string) => {
+  const q = new URLSearchParams(time);
+  for (const k of ["q", "f", "root"]) for (const v of params.getAll(k)) q.append(k, v);
+  return q.toString();
 };
 
-/** The query string shared by the list, the histogram and the facets. */
-function searchQuery(params: URLSearchParams, time: string): string {
-  const q = new URLSearchParams(time);
-  for (const k of ["q", "f", "minMs", "maxMs", "root"]) for (const v of params.getAll(k)) q.append(k, v);
-  return q.toString();
-}
+/** Identifies a row in a link. */
+const rowKey = (r: Row) => `${r.time}~${r.spanId}`;
 
-function toggleFilter(params: URLSearchParams, field: string, value: string) {
-  const f = `${field}=${value}`;
-  const all = params.getAll("f");
-  setParams({ f: all.includes(f) ? all.filter((x) => x !== f) : [...all, f], sel: null });
-}
+const COLLAPSED = "fjordscope.filters";
 
 export function Explorer({ signal, config }: { signal: Signal; config: Config }) {
   const { params } = useRoute();
   const time = useTime();
   const query = searchQuery(params, time.query);
-  const sort = params.get("sort") === "duration" ? "&sort=duration" : "";
+  const slowest = params.get("sort") === "duration";
   const base = `/api/explore/${signal}`;
-  const list = useApi<{ rows: (Log | SpanRow)[]; limit: number }>(`${base}/list?${query}${sort}`);
+  const list = useApi<{ rows: Row[] }>(`${base}/list?${query}${slowest ? "&sort=duration" : ""}`);
   const histogram = useApi<Histogram>(`${base}/histogram?${query}`);
   const facets = useApi<{ facets: Facet[] }>(`${base}/facets?${query}`);
-  const [selected, setSelected] = useState<Log | SpanRow | null>(null);
-  const [facetsOpen, setFacetsOpen] = useState(false);
+  const [width, setWidth] = useState(460);
+  const [folded, setFolded] = useState<boolean | null>(null);
+  const saved = localStorage.getItem(COLLAPSED) === "1";
+  const search = useRef<HTMLInputElement>(null);
+  const slot = useSlot();
 
   const rows = list.data?.rows ?? [];
-  const same = (a: Log | SpanRow, b: Log | SpanRow) =>
-    a.time === b.time && a.spanId === b.spanId && ("message" in a && "message" in b ? a.message === b.message : true);
-  const index = selected ? rows.findIndex((r) => same(r, selected)) : -1;
+  const sel = params.get("sel");
+  const found = sel ? rows.findIndex((r) => rowKey(r) === sel) : -1;
+  // A row stays open after newer ones push it out of the list.
+  const [kept, setKept] = useState<Row | null>(null);
+  const selected = found >= 0 ? rows[found]! : kept && sel === rowKey(kept) ? kept : null;
+  const select = (r: Row | null) => {
+    setKept(r);
+    setParams({ sel: r && rowKey(r) }, true);
+  };
   const step = (d: 1 | -1) => {
-    const next = rows[index + d];
-    if (next) setSelected(next);
+    const next = rows[found < 0 ? 0 : found + d];
+    if (next) select(next);
   };
-  const filters = params.getAll("f");
-  const addFilter = (field: string, value: string, exclude: boolean) => {
-    const f = `${exclude ? "-" : ""}${field}=${value}`;
-    if (!filters.includes(f)) setParams({ f: [...filters, f] });
-    setSelected(null);
-  };
+  useKeys({ step, close: () => select(null), search: () => search.current?.focus() });
 
+  const raw = params.getAll("f");
+  const filters = raw.map(parseFilter);
+  const toggle = (field: string, value: string) => {
+    const f = formatFilter(field, value);
+    setParams({ f: raw.includes(f) ? raw.filter((x) => x !== f) : [...raw, f], sel: null });
+  };
+  const addFilter = (field: string, value: string, exclude: boolean) => {
+    const f = formatFilter(field, value, exclude);
+    if (!raw.includes(f)) setParams({ f: [...raw, f], sel: null });
+  };
+  // With the panel open there is rarely room for both it and the filters.
+  const narrow = innerWidth < (selected ? 1500 : 900);
+  const unit = signal === "logs" ? "logs" : "spans";
+  const total = histogram.data?.total;
+  const one = filters.filter((f) => f.field === "service" && !f.exclude).length === 1;
+  const filtered = raw.length > 0 || params.has("q") || params.has("root");
+  const panel = { width, onWidth: setWidth, onClose: () => select(null), onStep: step, onFilter: addFilter };
   return (
-    <div className="explorer">
-      <SearchBar signal={signal} />
-      {list.error && <p className="notice error">✕ {list.error}</p>}
-      <div className="explorer-body">
-        <button className="facet-toggle" aria-expanded={facetsOpen} onClick={() => setFacetsOpen(!facetsOpen)}>
-          ☰ Filters
-        </button>
-        <div className={`facets ${facetsOpen ? "open" : ""}`} aria-busy={facets.loading && !time.live}>
-          {signal === "spans" && <DurationFacet key={`${params.get("minMs")}-${params.get("maxMs")}`} />}
-          {facets.data?.facets.map((f) => <FacetGroup key={f.field} facet={f} params={params} />)}
-          {facets.error && !list.error && <p className="empty">Could not load filters</p>}
-        </div>
-        <div className="results">
-          {histogram.data && <VolumeChart data={histogram.data} />}
-          <div className="result-bar">
-            <strong>{histogram.data ? count(histogram.data.total) : "–"}</strong> {signal === "logs" ? "logs" : "spans"}
-            {list.data && histogram.data && histogram.data.total > rows.length && (
-              <span className="muted">
-                · showing the {params.get("sort") === "duration" ? "slowest" : "newest"} {rows.length}
-              </span>
-            )}
-            {signal === "spans" && (
-              <div className="right">
-                <label className="check">
-                  <input type="checkbox" checked={params.get("root") === "1"} onChange={(e) => setParams({ root: e.target.checked ? "1" : null })} />{" "}
-                  Root spans only
-                </label>
-                <select aria-label="Sort" value={params.get("sort") ?? ""} onChange={(e) => setParams({ sort: e.target.value || null })}>
-                  <option value="">Newest first</option>
-                  <option value="duration">Slowest first</option>
-                </select>
-              </div>
-            )}
-          </div>
-          <div className="scroll" aria-busy={list.loading && !time.live}>
-            {signal === "logs" ? (
-              <LogTable rows={rows as Log[]} index={index} onSelect={setSelected} />
-            ) : (
-              <SpanTable rows={rows as SpanRow[]} index={index} onSelect={setSelected} />
-            )}
-          </div>
-          {list.data && !rows.length && (
-            <p className="empty center">
-              Nothing matches in this time range.{" "}
-              {(filters.length > 0 || params.get("q")) && <button onClick={() => setParams({ f: null, q: null, minMs: null, maxMs: null, root: null })}>Clear filters</button>}
-            </p>
+    <Page fill env title={signal === "logs" ? "Logs" : "Traces"}>
+      <div className="explorer">
+        <SearchBar ref={search} signal={signal} facets={facets.data?.facets ?? []} onAdd={addFilter} />
+        {list.error && <Notice tone="error">{list.error}</Notice>}
+        <div className="explorer-body">
+          {facets.data && (
+            <FilterList
+              groups={facetGroups(facets.data.facets, filters, slot)}
+              onToggle={toggle}
+              collapsed={folded ?? (saved || narrow)}
+              onCollapsedChange={(c) => {
+                setFolded(c);
+                localStorage.setItem(COLLAPSED, c ? "1" : "0");
+              }}
+            />
           )}
+          <div className="results">
+            <div className="card volume">
+              <Volume signal={signal} data={histogram.data} cursor={selected ? Date.parse(selected.time) : null} loading={histogram.loading && !time.live} />
+            </div>
+            <div className="card list">
+              <div className="list-head">
+                <b className="ui-heading">{signal === "logs" ? "Logs" : "Spans"}</b>
+                <span>{total === undefined ? "–" : total.toLocaleString("en")}</span>
+                {signal === "spans" && (
+                  <abbr className="muted" title="Only spans that were stored are counted. Sampling may have left some out.">
+                    stored spans
+                  </abbr>
+                )}
+                <span className="muted">
+                  {[
+                    total !== undefined && total > rows.length && `showing ${count(rows.length)}`,
+                    slowest ? "slowest first" : "newest first",
+                    one && "Service hidden: one service filtered",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+                {signal === "spans" && (
+                  <Checkbox className="end" checked={params.get("root") === "1"} onCheckedChange={(c) => setParams({ root: c ? "1" : null, sel: null })}>
+                    Root spans only
+                  </Checkbox>
+                )}
+              </div>
+              <div className="list-scroll" style={selected ? { marginRight: `min(${width}px, 70%)` } : undefined} aria-busy={list.loading && !time.live}>
+                {rows.length > 0 && <Rows signal={signal} rows={rows} selected={found} onSelect={select} slowest={slowest} showService={!one} showEnvironment={!time.env} />}
+                {list.data && !rows.length && (
+                  <p className="empty center">
+                    No {unit} match in this time range.
+                    {filtered && (
+                      <Button size="sm" onClick={() => setParams({ f: null, q: null, root: null })}>
+                        Clear filters
+                      </Button>
+                    )}
+                  </p>
+                )}
+              </div>
+              {selected && ("message" in selected ? <LogPanel key={sel} log={selected} config={config} {...panel} /> : <SpanPanel key={sel} row={selected} {...panel} />)}
+            </div>
+          </div>
         </div>
       </div>
-      {selected && "message" in selected && (
-        <LogPanel log={selected} config={config} onClose={() => setSelected(null)} onStep={step} onFilter={addFilter} />
-      )}
-      {selected && !("message" in selected) && (
-        <Panel
-          label="Trace"
-          title={<a href={href(["trace", selected.traceId], { span: selected.spanId })}>Open full page ↗</a>}
-          onClose={() => setSelected(null)}
-          onStep={step}
-        >
-          <TraceView key={selected.spanId} id={selected.traceId} spanId={selected.spanId} />
-        </Panel>
-      )}
+    </Page>
+  );
+}
+
+const FIRST = ["status", "level", "duration", "service", "name"];
+const HINTS: Record<string, string> = { status: "No error is OK and Unset together" };
+const OPEN = ["http.response.status_code", "http.route", "exception.type"];
+
+function facetGroups(facets: Facet[], filters: ReturnType<typeof parseFilter>[], slot: (s: string) => number): FilterGroup[] {
+  const rank = (f: Facet) => (FIRST.indexOf(f.field) + FIRST.length + 1) % (FIRST.length + 1);
+  return facets
+    .filter((f) => f.values.length)
+    .toSorted((a, b) => rank(a) - rank(b))
+    .map((f) => {
+      const active = filters.filter((x) => x.field === f.field && !x.exclude).map((x) => x.value);
+      // Keep chosen values visible, even when nothing matches them any more.
+      const gone = active.filter((a) => !f.values.some((v) => v.value === a)).map((value) => ({ value, count: 0 }));
+      return {
+        key: f.field,
+        title: fieldLabel(f.field),
+        hint: HINTS[f.field],
+        defaultFolded: !FIRST.includes(f.field) && !OPEN.includes(fieldLabel(f.field)) && !active.length,
+        values: [...f.values, ...gone].map((v) => ({
+          ...v,
+          label: valueLabel(f.field, v.value),
+          checked: active.includes(v.value),
+          colorIndex: f.field === "service" ? slot(v.value) : undefined,
+          tone: f.field === "level" ? levelTone(v.value) : f.field === "status" && v.value === "error" ? ("error" as const) : undefined,
+          mono: !FIRST.includes(f.field) || f.field === "name",
+        })),
+      };
+    });
+}
+
+type SearchProps = { ref: React.Ref<HTMLInputElement>; signal: Signal; facets: Facet[]; onAdd: (field: string, value: string, exclude: boolean) => void };
+
+function SearchBar({ ref, signal, facets, onAdd }: SearchProps) {
+  const { params } = useRoute();
+  const q = params.get("q") ?? "";
+  const [draft, setDraft] = useState(q);
+  const [adding, setAdding] = useState(false);
+  useEffect(() => setDraft(q), [q]);
+  const raw = params.getAll("f");
+  const replace = (from: string, to?: string) => setParams({ f: raw.flatMap((f) => (f !== from ? [f] : to ? [to] : [])), sel: null });
+  return (
+    <div className="search">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          setParams({ q: draft.trim() || null, sel: null });
+        }}
+      >
+        <Input
+          ref={ref}
+          mono
+          wrapperClassName="grow"
+          icon={icon(icons.Search)}
+          suffix={<Kbd>/</Kbd>}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e: KeyboardEvent) => {
+            if (e.key === "Escape") (e.target as HTMLElement).blur();
+          }}
+          aria-label="Search"
+          placeholder={signal === "logs" ? 'Search logs, or write LogsQL, e.g. exception.type:HttpTimeoutException' : 'Search span names, or write LogsQL, e.g. duration:>2s'}
+        />
+        <Button type="submit" variant="primary">
+          Run query
+        </Button>
+      </form>
+      <div className="chips">
+        {raw.map(parseFilter).map((f) => (
+          <FilterChip
+            key={f.raw}
+            field={fieldLabel(f.field)}
+            value={valueLabel(f.field, f.value)}
+            exclude={f.exclude}
+            onRemove={() => replace(f.raw)}
+            onClick={() => replace(f.raw, formatFilter(f.field, f.value, !f.exclude))}
+          />
+        ))}
+        {adding ? (
+          <AddFilter
+            facets={facets}
+            onDone={(field, value) => {
+              setAdding(false);
+              if (field) onAdd(field, value, false);
+            }}
+          />
+        ) : (
+          <Button size="sm" variant="ghost" icon={icon(icons.Plus, 12)} onClick={() => setAdding(true)}>
+            Add filter
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
 
-function SearchBar({ signal }: { signal: Signal }) {
-  const { params } = useRoute();
-  const q = params.get("q") ?? "";
-  const [draft, setDraft] = useState(q);
-  useEffect(() => setDraft(q), [q]);
-  const filters = params.getAll("f");
-  const remove = (f: string) => setParams({ f: filters.filter((x) => x !== f) });
-  const [min, max] = [params.get("minMs"), params.get("maxMs")];
+function AddFilter({ facets, onDone }: { facets: Facet[]; onDone: (field: string, value: string) => void }) {
+  const [field, setField] = useState("");
+  const [value, setValue] = useState("");
+  // People type the name they see, which can be shorter than the stored one.
+  const facet = facets.find((f) => fieldLabel(f.field) === field || f.field === field);
   return (
     <form
-      className="search"
+      className="add-filter"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onDone("", "");
+      }}
       onSubmit={(e) => {
         e.preventDefault();
-        setParams({ q: draft.trim() || null });
+        const known = facet?.values.find((v) => valueLabel(facet.field, v.value) === value);
+        onDone(facet?.field ?? field.trim(), known?.value ?? value);
       }}
     >
-      <span aria-hidden="true">⌕</span>
-      {filters.map((f) => {
-        const { field, value } = split(f);
-        const not = field.startsWith("-");
-        return (
-          <span key={f} className={`chip ${not ? "not" : ""}`}>
-            {not && "NOT "}
-            {fieldLabel(not ? field.slice(1) : field)}: {value || "none"}
-            <button type="button" aria-label={`Remove filter ${f}`} onClick={() => remove(f)}>
-              ✕
-            </button>
-          </span>
-        );
-      })}
-      {(min || max) && (
-        <span className="chip">
-          Duration: {min ? duration(Number(min) * 1000) : "0"} – {max ? duration(Number(max) * 1000) : "∞"}
-          <button type="button" aria-label="Remove duration filter" onClick={() => setParams({ minMs: null, maxMs: null })}>
-            ✕
-          </button>
-        </span>
-      )}
-      <input
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e: KeyboardEvent) => {
-          if (e.key === "Backspace" && !draft && filters.length) remove(filters.at(-1)!);
-        }}
-        placeholder={signal === "logs" ? "Search logs, or write LogsQL" : "Search operations, or write LogsQL"}
-        aria-label="Search"
-      />
-      {(filters.length > 0 || q || min || max) && (
-        <button type="button" className="link" onClick={() => setParams({ f: null, q: null, minMs: null, maxMs: null })}>
-          Clear
-        </button>
-      )}
+      <Input size="sm" mono autoFocus list="filter-fields" placeholder="Field" aria-label="Field" value={field} onChange={(e) => setField(e.target.value)} />
+      <datalist id="filter-fields">
+        {facets.map((f) => (
+          <option key={f.field} value={fieldLabel(f.field)} />
+        ))}
+      </datalist>
+      <Input size="sm" mono list="filter-values" placeholder="Value" aria-label="Value" value={value} onChange={(e) => setValue(e.target.value)} />
+      <datalist id="filter-values">{facet?.values.map((v) => <option key={v.value} value={valueLabel(facet.field, v.value)} />)}</datalist>
+      <Button size="sm" type="submit" disabled={!field.trim()}>
+        Add
+      </Button>
+      <Button size="sm" variant="ghost" onClick={() => onDone("", "")}>
+        Cancel
+      </Button>
     </form>
   );
 }
 
-function DurationFacet() {
-  const { params } = useRoute();
-  const [min, setMin] = useState(params.get("minMs") ?? "");
-  const [max, setMax] = useState(params.get("maxMs") ?? "");
-  return (
-    <details open>
-      <summary>Duration</summary>
-      <form
-        className="minmax"
-        onSubmit={(e) => {
-          e.preventDefault();
-          setParams({ minMs: min || null, maxMs: max || null });
-        }}
-      >
-        <input type="number" min="0" step="1" placeholder="Min" aria-label="Minimum duration in ms" value={min} onChange={(e) => setMin(e.target.value)} />
-        <span>–</span>
-        <input type="number" min="0" step="1" placeholder="Max" aria-label="Maximum duration in ms" value={max} onChange={(e) => setMax(e.target.value)} />
-        <span>ms</span>
-        <button>Apply</button>
-      </form>
-    </details>
+type RowsProps = { signal: Signal; rows: Row[]; selected: number; onSelect: (r: Row) => void; slowest: boolean; showService: boolean; showEnvironment: boolean };
+
+function Rows({ signal, rows, selected, onSelect, slowest, showService, showEnvironment }: RowsProps) {
+  const { start, end } = useTime();
+  const slot = useSlot();
+  const body = useRef<HTMLTableSectionElement>(null);
+  useEffect(() => {
+    if (selected >= 0) body.current?.rows[selected]?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+  const dates = new Date(start * 1000).toDateString() !== new Date(end * 1000).toDateString();
+  const at = (t: string) => (dates ? dateTime : clock)(new Date(t), true);
+  const top = Math.max(1, ...rows.map((r) => ("durationUs" in r ? r.durationUs : 0)));
+  const head = (label: ReactNode, width?: number, more = {}) => (
+    <TableHeaderCell style={{ width }} {...more}>
+      {label}
+    </TableHeaderCell>
   );
-}
-
-function FacetGroup({ facet, params }: { facet: Facet; params: URLSearchParams }) {
-  const active = params.getAll("f").map(split).filter((f) => f.field === facet.field).map((f) => f.value);
-  // Keep selected values visible, even when nothing matches them any more.
-  const values = [...facet.values, ...active.filter((a) => !facet.values.some((v) => v.value === a)).map((value) => ({ value, count: 0 }))];
-  const top = Math.max(1, ...values.map((v) => v.count));
-  const colored = facet.field === "level" || facet.field === "status";
-  if (!values.length) return null;
-  return (
-    <details open={OPEN.includes(facet.field) || active.length > 0}>
-      <summary title={facet.field}>
-        {fieldLabel(facet.field)} {active.length > 0 && <span className="n">{active.length}</span>}
-      </summary>
-      <ul>
-        {values.map((v) => (
-          <li key={v.value}>
-            <label>
-              <input type="checkbox" checked={active.includes(v.value)} onChange={() => toggleFilter(params, facet.field, v.value)} />
-              {colored && <i style={{ background: groupColor(v.value) }} />}
-              <span className="value" title={v.value}>
-                {v.value || "none"}
-              </span>
-              <span className="count">{count(v.count)}</span>
-              <span className="meter" style={{ width: `${(v.count / top) * 100}%` }} />
-            </label>
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
-const rowProps = (selected: boolean, open: () => void) => ({
-  tabIndex: 0,
-  "aria-selected": selected,
-  onClick: open,
-  onKeyDown: (e: KeyboardEvent) => {
-    if (e.key === "Enter") open();
-  },
-});
-
-function LogTable({ rows, index, onSelect }: { rows: Log[]; index: number; onSelect: (l: Log) => void }) {
-  if (!rows.length) return null;
-  return (
-    <table className="rows pick">
-      <thead>
-        <tr>
-          <th>Date</th>
-          <th>Level</th>
-          <th>Service</th>
-          <th className="wide">Message</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((l, i) => (
-          <tr key={i} className={`lv-${l.level || "none"}`} {...rowProps(i === index, () => onSelect(l))}>
-            <td className="mono nowrap">{dateTime(new Date(l.time), true)}</td>
-            <td>
-              <Level level={l.level} />
-            </td>
-            <td className="nowrap">{l.service || "–"}</td>
-            <td className="mono wide clip">{l.message || JSON.stringify(l.fields)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function SpanTable({ rows, index, onSelect }: { rows: SpanRow[]; index: number; onSelect: (s: SpanRow) => void }) {
-  if (!rows.length) return null;
-  const top = Math.max(1, ...rows.map((r) => r.durationUs));
-  return (
-    <table className="rows pick">
-      <thead>
-        <tr>
-          <th>Date</th>
-          <th>Service</th>
-          <th className="wide">Operation</th>
-          <th>Duration</th>
-          <th>Status</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((s, i) => (
-          <tr key={`${s.spanId}-${i}`} className={s.error ? "lv-error" : "lv-info"} {...rowProps(i === index, () => onSelect(s))}>
-            <td className="mono nowrap">{dateTime(new Date(s.time), true)}</td>
-            <td className="nowrap">{s.service}</td>
-            <td className="wide clip">{s.name}</td>
-            <td className="nowrap">
-              <span className="dbar">
-                <span style={{ width: `${(s.durationUs / top) * 100}%` }} />
-              </span>{" "}
-              {duration(s.durationUs)}
-            </td>
-            <td>
-              <span className={`pill ${s.error ? "error" : "ok"}`}>
-                {s.error && "✕ "}
-                {s.httpStatus || (s.error ? "error" : "ok")}
-              </span>
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-type LogPanelProps = {
-  log: Log;
-  config: Config;
-  onClose: () => void;
-  onStep: (d: 1 | -1) => void;
-  onFilter: (field: string, value: string, exclude: boolean) => void;
-};
-
-function LogPanel({ log, config, onClose, onStep, onFilter }: LogPanelProps) {
-  const [tab, setTab] = useState<"attributes" | "trace">("attributes");
-  const hasTrace = config.traces && log.traceId !== "";
-  return (
-    <Panel
-      label="Log"
-      title={
-        <>
-          <Level level={log.level} /> {clock(new Date(log.time), true)} {log.service && <a href={href(["services", log.service])}>{log.service}</a>}
-        </>
-      }
-      onClose={onClose}
-      onStep={onStep}
-    >
-      <pre className="message">{log.message}</pre>
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === "attributes"} onClick={() => setTab("attributes")}>
-          Attributes
-        </button>
-        {hasTrace && (
-          <button role="tab" aria-selected={tab === "trace"} onClick={() => setTab("trace")}>
-            Trace
-          </button>
-        )}
-      </div>
-      {tab === "trace" && hasTrace ? (
-        <TraceView key={`${log.traceId}-${log.spanId}`} id={log.traceId} spanId={log.spanId} />
-      ) : (
-        <Attributes fields={log.fields} onFilter={onFilter} />
+  const common = (r: Row) => (
+    <>
+      {showService && (
+        <TableCell truncate>
+          <ServiceName name={r.service} />
+        </TableCell>
       )}
-    </Panel>
+      {showEnvironment && (
+        <TableCell muted truncate>
+          {r.environment || "not set"}
+        </TableCell>
+      )}
+    </>
+  );
+  return (
+    <Table selectable aria-label={signal === "logs" ? "Logs" : "Spans"}>
+      <TableHead>
+        {head("Time", dates ? 160 : 110, signal === "spans" ? { sort: slowest ? "none" : "desc", onSort: () => setParams({ sort: null }) } : { sort: "desc" })}
+        {signal === "logs" ? head("Level", 92) : head("Status", 84)}
+        {signal === "spans" && head("Duration", 124, { numeric: true, sort: slowest ? "desc" : "none", onSort: () => setParams({ sort: slowest ? null : "duration" }) })}
+        {showService && head("Service", 130)}
+        {showEnvironment && head("Environment", 100)}
+        {head(signal === "logs" ? "Message" : "span.name")}
+      </TableHead>
+      <TableBody ref={body}>
+        {rows.map((r, i) => (
+          <TableRow key={`${rowKey(r)}-${i}`} selected={i === selected} tabIndex={i === Math.max(0, selected) ? 0 : -1} onSelect={() => onSelect(r)}>
+            <TableCell mono muted>
+              {at(r.time)}
+            </TableCell>
+            {"message" in r ? (
+              <>
+                <TableCell>
+                  <LevelBadge level={r.level} />
+                </TableCell>
+                {common(r)}
+                <TableCell mono truncate>
+                  {r.message || JSON.stringify(r.fields)}
+                </TableCell>
+              </>
+            ) : (
+              <>
+                <TableCell>
+                  {r.error && (
+                    <StatusBadge size="sm" tone="error">
+                      Error
+                    </StatusBadge>
+                  )}
+                </TableCell>
+                <TableCell numeric>
+                  <span className="mini">
+                    <span style={{ width: `${(r.durationUs / top) * 100}%`, background: r.error ? "var(--status-error)" : slotColor(slot(r.service)) }} />
+                  </span>
+                  {duration(r.durationUs)}
+                </TableCell>
+                {common(r)}
+                <TableCell mono truncate>
+                  {r.name}
+                </TableCell>
+              </>
+            )}
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }

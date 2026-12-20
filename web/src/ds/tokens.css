@@ -1,0 +1,157 @@
+/* Fjordscope — generated from tokens.json */
+:root, [data-theme="light"] {
+  --page: #f4f6f8; /* App background behind surfaces; filter bars and toolbars sit on it. text, text-muted and link read on it in both themes. */
+  --surface: #ffffff; /* Tables, panels, cards, menus and tooltips. The ground for every text token and for status text. */
+  --hover: #eef3f9; /* Hovered rows, menu items and ghost buttons; also the neutral badge fill. text, text-muted and link keep 4.5:1 on it. */
+  --selected: #dceafb; /* The selected row (with a 2px inset bar in link), the checked menu item, a pressed toggle, the chart's drag-to-zoom range. text, text-muted and link keep 4.5:1 on it. */
+  --border: #dfe3e9; /* 1px hairlines: table rules, panel and card edges, the chart grid. Decorative only, never the only edge of a control. */
+  --border-control: #848e9c; /* Added. Edges of inputs, selects, outlined buttons and filter chips: 3:1 on surface and page in both themes, so a control is findable without its label. */
+  --text: #1c2330; /* Primary text on page, surface, hover, selected and info-bg (10:1 or more in both themes). */
+  --text-muted: #5b6575; /* Secondary text: column headers, timestamps, attribute keys, axis ticks, placeholders. On page, surface, hover, selected and info-bg (4.8:1 or more). */
+  --text-disabled: #9aa3b0; /* Added. Labels of disabled controls only. Below 4.5:1 on purpose (WCAG exempts disabled controls); never for readable text. */
+  --link: #1b64be; /* Links, the current tab's bar, the selected row's bar, checked marks. As text on page, surface, hover, selected and info-bg (4.7:1 or more). */
+  --focus: var(--link); /* Keyboard focus ring: 2px solid outline, always visible. An alias of link, so they move together; 3:1 or more on every ground including the status backgrounds. */
+  --primary: var(--link); /* Added. The fill of the one primary button per view. An alias of link. */
+  --primary-hover: #1756a6; /* Added. Primary button fill on hover and press. */
+  --on-primary: #ffffff; /* Added. Label and icon on a primary or primary-hover fill (5.8:1 light, 8.9:1 dark). Dark text in dark mode because the fill is light there. */
+  --status-error: #b92b2c; /* Error text and icons: on surface, page, hover, selected and status-error-bg (4.9:1 or more). Problems only. */
+  --status-error-bg: #fce8e8; /* Tinted ground for error badges and banners, behind status-error. */
+  --status-warn: #855500; /* Warning text and icons: on surface, page, hover, selected and status-warn-bg (5.2:1 or more). Problems only. */
+  --status-warn-bg: #fdf1d7; /* Tinted ground for warning badges and banners, behind status-warn. */
+  --info-bg: #e6effb; /* Info badges and notices; text, text-muted and link read on it. */
+  --nav-bg: #102438; /* The app's left navigation rail. */
+  --nav-text: #c3d0de; /* Nav labels and icons on nav-bg (10:1 light, 11.5:1 dark) and on nav-selected. */
+  --nav-selected: #1d3a57; /* Added. The current nav item's fill. */
+  --nav-text-active: #ffffff; /* Added. The current nav item's label on nav-selected (11.7:1 light, 14.8:1 dark). */
+  --chart-1: #257de0; /* Series 1 (blue). Lines, bars, legend keys and service dots only, never text. Service slot 1. */
+  --chart-2: #f47230; /* Series 2 (orange). Lines, bars, legend keys and service dots only, never text. Under 3:1 on white in light mode, so the legend, tooltip and table view carry identity. Never a service colour: orange reads as a problem. */
+  --chart-3: #00b894; /* Series 3 (green). Lines, bars, legend keys and service dots only, never text. Under 3:1 on white in light mode, so the legend, tooltip and table view carry identity. Service slot 2. */
+  --chart-4: #f2a600; /* Series 4 (amber). Lines, bars, legend keys and service dots only, never text. Under 3:1 on white in light mode, so the legend, tooltip and table view carry identity. Never a service colour: amber reads as a problem. */
+  --chart-5: #ee7fac; /* Series 5 (pink). Lines, bars, legend keys and service dots only, never text. Under 3:1 on white in light mode, so the legend, tooltip and table view carry identity. Service slot 4. */
+  --chart-6: #008a17; /* Series 6 (forest). Lines, bars, legend keys and service dots only, never text. Service slot 5. */
+  --chart-7: #6a4ce2; /* Series 7 (violet). Lines, bars, legend keys and service dots only, never text. Service slot 3. */
+  --chart-8: #ec4647; /* Series 8 (red). Lines, bars, legend keys and service dots only, never text. Never a service colour: red reads as a problem. */
+  --chart-other: #9aa3af; /* Added. Every series after the eighth, and the 'Other' bucket. */
+  --shadow-float: 0 1px 2px #1c23300f, 0 8px 24px -4px #1c233029; /* Menus, select lists and tooltips, with a 1px border. */
+  --shadow-panel: -12px 0 32px -16px #1c233040; /* The side panel's left edge, over the list. */
+}
+[data-theme="dark"] {
+  --page: #11151b;
+  --surface: #191d24;
+  --hover: #222831;
+  --selected: #1d3653;
+  --border: #2c323c;
+  --border-control: #687282;
+  --text: #e8ecf1;
+  --text-muted: #a3adbb;
+  --text-disabled: #5c6573;
+  --link: #84b9f3;
+  --focus: var(--link);
+  --primary: var(--link);
+  --primary-hover: #9fc8f6;
+  --on-primary: #11151b;
+  --status-error: #f58a8a;
+  --status-error-bg: #43201f;
+  --status-warn: #fbc04a;
+  --status-warn-bg: #3d2f10;
+  --info-bg: #1b2f47;
+  --nav-bg: #0b1724;
+  --nav-text: #c3d0de;
+  --nav-selected: #16293d;
+  --nav-text-active: #ffffff;
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --chart-5: #e24d8b;
+  --chart-6: #0aac23;
+  --chart-7: #9887ef;
+  --chart-8: #eb6263;
+  --chart-other: #6b7480;
+  --shadow-float: 0 1px 2px #00000066, 0 8px 24px -4px #000000a6;
+  --shadow-panel: -12px 0 32px -16px #000000cc;
+}
+:root {
+  --space-1: 4px; /* Icon to label; badge padding. */
+  --space-2: 8px; /* Inside controls and cells; between chips. */
+  --space-3: 12px; /* Cell padding at the row edges; between toolbar groups. */
+  --space-4: 16px; /* Panel and card padding. */
+  --space-5: 20px; /* Between a panel's sections. */
+  --space-6: 24px; /* Page gutters. */
+  --space-8: 32px; /* Empty-state padding. */
+  --radius: 4px; /* Every corner: controls, chips, badges, panels, menus, tooltips. */
+  --radius-full: 9999px; /* Service and series dots only. */
+  --control-sm: 24px; /* Small buttons, filter chips, inputs inside panels. */
+  --control-md: 28px; /* Default height of buttons, inputs and selects. */
+  --row-list: 28px; /* List rows such as logs (26 to 28px). */
+  --row-summary: 40px; /* Summary table rows (36 to 40px). */
+  --tab-height: 32px; /* Tabs. */
+  --nav-width: 200px; /* The navigation rail. */
+  --panel-width: 480px; /* The side panel's default width; it never passes 70% of the list. */
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --text-ui-title: 600 18px/24px var(--font-sans); /* Page titles in the top bar. One per view. */
+  --text-ui-heading: 600 14px/20px var(--font-sans); /* Side panel titles and section headings. */
+  --text-ui-body: 400 13px/20px var(--font-sans); /* Default interface text: controls, cells, prose. */
+  --text-ui-body-strong: 600 13px/20px var(--font-sans); /* Emphasis inside body: button labels, the current tab, values in tooltips. */
+  --text-ui-label: 500 12px/16px var(--font-sans); /* Column headers, field labels, chip keys, legend names. */
+  --text-ui-caption: 600 11px/16px var(--font-sans); /* Status badge text (log levels in capitals) and axis ticks (weight 400). */
+  --text-mono-body: 400 12px/18px var(--font-mono); /* Log messages, queries, IDs, timestamps and attribute values. */
+  --text-mono-strong: 600 12px/18px var(--font-mono); /* The matched term or key part inside code. */
+}
+.ui-title {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ui-heading {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ui-body {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.ui-body-strong {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.ui-label {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+.ui-caption {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.mono-body {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.mono-strong {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0;
+}

@@ -103,7 +103,7 @@ Found by reading the code on 2026-12-20, most important first.
 - [x] **Incomplete traces**: spans whose parent is not stored are marked.
 - [x] **FATAL** and **TRACE** are levels of their own.
 - [x] **Severity number** is used when a log has no severity text.
-- [ ] **Raw data** can't be viewed or copied.
+- [x] **Raw data**: attributes can be viewed as JSON and copied.
 - [x] **Demo data** sets environment, version, region and pod, and has
       exceptions, links and lost spans.
 

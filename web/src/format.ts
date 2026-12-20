@@ -1,12 +1,14 @@
 export function duration(us: number): string {
+  if (us === 0) return "0";
   if (us < 1000) return `${Math.round(us)} µs`;
   const ms = us / 1000;
   if (ms < 1000) return `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`;
   return `${(ms / 1000).toFixed(2)} s`;
 }
 export const seconds = (s: number) => duration(s * 1e6);
-export const percent = (v: number) => `${(v * 100).toFixed(v > 0 && v < 0.1 ? 1 : 0)}%`;
-export const rate = (v: number) => `${v < 10 ? v.toFixed(1) : Math.round(v)}/s`;
+/** Never rounds a real problem down to 0%. */
+export const percent = (v: number) => (v > 0 && v < 0.001 ? "<0.1%" : `${Number((v * 100).toFixed(1))}%`);
+export const rate = (v: number) => (v > 0 && v < 0.1 ? "<0.1/s" : `${v === 0 ? 0 : v < 10 ? v.toFixed(1) : Math.round(v)}/s`);
 
 export function clock(d: Date, ms = false): string {
   return d.toLocaleTimeString([], {
@@ -22,11 +24,6 @@ export const dateTime = (d: Date, ms = false) =>
 export const count = (n: number) =>
   n < 10_000 ? n.toLocaleString("en") : new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 
-/** A stable colour per service, so that it is the same on every page. */
-export function serviceColor(service: string, all: string[]): string {
-  const i = [...new Set(all)].sort().indexOf(service);
-  return i >= 0 && i < 8 ? `var(--series-${i + 1})` : "var(--muted)";
-}
 export function number(v: number): string {
   const a = Math.abs(v);
   if (a >= 10_000) return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(v);

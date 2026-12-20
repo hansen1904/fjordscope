@@ -1,95 +1,95 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { type Config, useApi } from "./api";
+import { icons } from "./ds";
 import { Explorer } from "./Explorer";
 import { MetricsExplorer } from "./MetricsExplorer";
+import { NamesProvider } from "./names";
 import { href, useRoute } from "./route";
-import { ServiceList, ServiceMap, ServicePage } from "./Services";
-import { TimePicker, TimeProvider } from "./time";
-import { TraceView } from "./TraceView";
-
-const ICONS: Record<string, string> = {
-  services: "M4 5h16v5H4zM4 14h16v5H4z",
-  map: "M5 4h5v5H5zM14 15h5v5h-5zM7.5 9v8.5H14",
-  metrics: "M4 19h16M5 15l5-6 4 4 5-8",
-  traces: "M4 6h10M8 12h12M12 18h6",
-  logs: "M5 5h14M5 10h14M5 15h14M5 20h8",
-};
+import { ServiceMap } from "./ServiceMap";
+import { ServicePage } from "./ServicePage";
+import { ServiceList } from "./Services";
+import { setTheme, type Theme, useTheme } from "./theme";
+import { TimeProvider } from "./time";
+import { TracePage } from "./TracePage";
+import { icon, Notice, Page } from "./ui";
 
 export function App() {
   const config = useApi<Config>("/api/config");
-  if (config.error) return <p className="notice error">✕ {config.error}</p>;
+  if (config.error) return <Notice tone="error">{config.error}</Notice>;
   if (!config.data) return null;
   return (
     <TimeProvider>
-      <Shell config={config.data} />
+      <NamesProvider>
+        <Shell config={config.data} />
+      </NamesProvider>
     </TimeProvider>
   );
 }
 
-function Shell({ config }: { config: Config }) {
-  const { path, params } = useRoute();
+function CurrentPage({ config }: { config: Config }) {
+  const { path } = useRoute();
   const [page = "services", arg] = path;
+  if (page === "services" && arg) return <ServicePage key={arg} name={arg} config={config} />;
+  if (page === "services") return <ServiceList />;
+  if (page === "map" && config.traces) return <ServiceMap />;
+  if (page === "metrics" && config.metrics) return <MetricsExplorer config={config} />;
+  if (page === "traces" && config.traces) return <Explorer key="spans" signal="spans" config={config} />;
+  if (page === "logs" && config.logs) return <Explorer key="logs" signal="logs" config={config} />;
+  if (page === "trace" && arg && config.traces) return <TracePage key={arg} id={arg} />;
+  return (
+    <Page title="Page not found" actions={<></>}>
+      <p className="empty center">There is nothing here.</p>
+    </Page>
+  );
+}
+
+function Shell({ config }: { config: Config }) {
+  const { path } = useRoute();
+  const page = path[0] ?? "services";
   const nav = [
-    ["services", "Services", true],
-    ["map", "Service Map", config.traces],
-    ["metrics", "Metrics", config.metrics],
-    ["traces", "Traces", config.traces],
-    ["logs", "Logs", config.logs],
+    ["services", "Services", icons.Server, true],
+    ["map", "Service Map", icons.Network, config.traces],
+    ["metrics", "Metrics", icons.ChartLine, config.metrics],
+    ["traces", "Traces", icons.Waypoints, config.traces],
+    ["logs", "Logs", icons.ScrollText, config.logs],
   ] as const;
-  let title: ReactNode = nav.find(([k]) => k === page)?.[1] ?? "Page not found";
-  let body: ReactNode = <p className="empty center">There is nothing here.</p>;
-  if (page === "services" && arg) {
-    title = (
-      <>
-        <a href={href(["services"])}>Services</a> / {arg}
-      </>
-    );
-    body = <ServicePage key={arg} name={arg} config={config} />;
-  } else if (page === "services") body = <ServiceList />;
-  else if (page === "map" && config.traces) body = <ServiceMap />;
-  else if (page === "metrics" && config.metrics) body = <MetricsExplorer config={config} />;
-  else if (page === "traces" && config.traces) body = <Explorer key="spans" signal="spans" config={config} />;
-  else if (page === "logs" && config.logs) body = <Explorer key="logs" signal="logs" config={config} />;
-  else if (page === "trace" && arg) {
-    title = (
-      <>
-        <a href={href(["traces"])}>Traces</a> / {arg.slice(0, 8)}
-      </>
-    );
-    body = (
-      <div className="page">
-        <div className="card">
-          <TraceView key={arg} id={arg} spanId={params.get("span") ?? undefined} />
-        </div>
-      </div>
-    );
-  }
   return (
     <div className="shell">
       <nav className="side" aria-label="Main">
         <a href={href(["services"])} className="logo">
-          <img src="/icon.svg" alt="" width="26" height="26" /> <span>Fjordscope</span>
+          <img src="/icon.svg" alt="" width="24" height="24" /> <span>Fjordscope</span>
         </a>
         {nav
-          .filter(([, , on]) => on)
-          .map(([k, label]) => (
-            <a key={k} href={href([k])} aria-current={page === k || (page === "trace" && k === "traces") ? "page" : undefined}>
-              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
-                <path d={ICONS[k]} />
-              </svg>
-              <span>{label}</span>
+          .filter(([, , , on]) => on)
+          .map(([k, label, Icon]) => (
+            <a key={k} title={label} href={href([k])} aria-current={page === k || (page === "trace" && k === "traces") ? "page" : undefined}>
+              {icon(Icon, 16)} <span>{label}</span>
             </a>
           ))}
-        {config.traces && <TraceSearch />}
+        <div className="side-end">
+          {config.traces && <TraceSearch />}
+          <ThemeButton />
+        </div>
       </nav>
       <div className="main">
-        <header>
-          <h1>{title}</h1>
-          {page !== "trace" && <TimePicker />}
-        </header>
-        <main>{body}</main>
+        <CurrentPage config={config} />
       </div>
     </div>
+  );
+}
+
+const THEMES: Record<Theme, { next: Theme; label: string; Icon: typeof icons.Sun }> = {
+  system: { next: "light", label: "System theme", Icon: icons.Monitor },
+  light: { next: "dark", label: "Light theme", Icon: icons.Sun },
+  dark: { next: "system", label: "Dark theme", Icon: icons.Moon },
+};
+
+function ThemeButton() {
+  const { next, label, Icon } = THEMES[useTheme()];
+  return (
+    <button className="side-button" title={`Switch to ${THEMES[next].label.toLowerCase()}`} onClick={() => setTheme(next)}>
+      {icon(Icon, 16)} <span>{label}</span>
+    </button>
   );
 }
 

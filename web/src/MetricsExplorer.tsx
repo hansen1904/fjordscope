@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { type Config, type Metric, type Series, useApi } from "./api";
-import { LineChart } from "./Chart";
+import { Button, ENV_NOT_SET, FilterChip, Input, LineChart, Select, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
 import { bytes, number, percent, seconds } from "./format";
 import { AGGREGATIONS, buildQuery, type Filter } from "./metricsql";
 import { href, setParams, useRoute } from "./route";
-import { useTime } from "./time";
+import { align } from "./ServicePage";
+import { useTime, zoomTo } from "./time";
+import { slotAt, slotColor, useSlot } from "./names";
+import { Card, Notice, Page } from "./ui";
 
 const LIST_LIMIT = 200;
 
@@ -36,39 +39,40 @@ export function MetricsExplorer({ config }: { config: Config }) {
   const agg = aggs.find((a) => a.id === params.get("agg"))?.id ?? aggs[0]?.id ?? "";
   const by = params.getAll("by");
   const filters = params.getAll("f").map(parseFilter);
-  const query = expr ?? (metric ? buildQuery(metric, agg, by, filters, time.end - time.start) : null);
+  const labels = useApi<{ labels: string[] }>(metric ? `/api/metrics/labels?${time.query}&metric=${encodeURIComponent(metric.name)}` : null).data?.labels;
+  const env = useMemo(() => {
+    if (!time.env) return undefined;
+    // Leave out labels that this metric does not have, to keep the query short.
+    const known = config.environmentLabels.filter((l) => labels?.includes(l));
+    return { labels: known.length ? known : config.environmentLabels, value: time.env === ENV_NOT_SET ? "" : time.env };
+  }, [time.env, labels, config]);
+  const query = expr ?? (metric && (labels || !env) ? buildQuery(metric, agg, by, filters, time.end - time.start, env) : null);
   const result = useApi<{ step: number; total: number; series: Series[] }>(
     query ? `/api/metrics/query?${time.query}&query=${encodeURIComponent(query)}` : null,
   );
   const format = formatter(expr === null ? metric : undefined, agg);
   return (
-    <div className="metrics">
-      <MetricList metrics={names.data?.metrics} truncated={!!names.data?.truncated} current={expr === null ? metric?.name : undefined} />
-      <div className="page">
-        {names.error && <p className="notice error">✕ {names.error}</p>}
-        {names.data && !metric && expr === null && (
-          <p className="notice">▲ {picked ? `${picked} has no data in this time range.` : "No metrics found in this time range."}</p>
-        )}
-        {(metric || expr !== null) && (
-          <div className="card">
-            {expr !== null ? (
-              <CodeEditor expr={expr} />
-            ) : (
-              metric && <Builder metric={metric} agg={agg} by={by} filters={filters} query={query!} />
-            )}
-          </div>
-        )}
-        {result.error && query && <p className="notice error">✕ {result.error}</p>}
-        {result.data && query && (
-          <Results
-            data={result.data}
-            title={expr ?? `${metric?.name ?? ""} · ${aggs.find((a) => a.id === agg)?.label ?? ""}`}
-            format={format}
-            config={config}
-          />
-        )}
+    <Page fill env title="Metrics">
+      <div className="metrics">
+        <MetricList metrics={names.data?.metrics} truncated={!!names.data?.truncated} current={expr === null ? metric?.name : undefined} />
+        <div className="metric-main">
+          {names.error && <Notice tone="error">{names.error}</Notice>}
+          {names.data && !metric && expr === null && (
+            <Notice tone="info">{picked ? `${picked} has no data in this environment and time range.` : "No metrics found in this environment and time range."}</Notice>
+          )}
+          {expr !== null && time.env && <Notice tone="info">A query you write yourself is not limited to the chosen environment.</Notice>}
+          {(metric || expr !== null) && (
+            <Card className="pad">
+              {expr !== null ? <CodeEditor expr={expr} /> : metric && <Builder metric={metric} labels={labels ?? []} agg={agg} by={by} filters={filters} query={query ?? ""} />}
+            </Card>
+          )}
+          {result.error && query && <Notice tone="error">{result.error}</Notice>}
+          {result.data && query && (
+            <Results data={result.data} title={expr ?? `${metric?.name ?? ""} · ${aggs.find((a) => a.id === agg)?.label ?? ""}`} format={format} config={config} />
+          )}
+        </div>
       </div>
-    </div>
+    </Page>
   );
 }
 
@@ -78,7 +82,7 @@ function MetricList({ metrics, truncated, current }: { metrics?: Metric[]; trunc
   const found = (metrics ?? []).filter((m) => words.every((w) => m.name.toLowerCase().includes(w)));
   return (
     <div className="metric-list">
-      <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a metric" aria-label="Find a metric" />
+      <Input value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find a metric" aria-label="Find a metric" />
       <ul>
         {found.slice(0, LIST_LIMIT).map((m) => (
           <li key={m.name}>
@@ -87,7 +91,7 @@ function MetricList({ metrics, truncated, current }: { metrics?: Metric[]; trunc
               onClick={() => setParams({ m: m.name, agg: null, by: null, f: null, expr: null })}
             >
               <span>{m.name}</span>
-              <span className="pill">{m.type}</span>
+              <StatusBadge size="sm">{m.type}</StatusBadge>
             </button>
           </li>
         ))}
@@ -102,80 +106,65 @@ function MetricList({ metrics, truncated, current }: { metrics?: Metric[]; trunc
   );
 }
 
-type BuilderProps = { metric: Metric; agg: string; by: string[]; filters: Filter[]; query: string };
+type BuilderProps = { metric: Metric; labels: string[]; agg: string; by: string[]; filters: Filter[]; query: string };
+const options = (values: string[]) => values.map((value) => ({ value, label: value }));
 
-function Builder({ metric, agg, by, filters, query }: BuilderProps) {
+function Builder({ metric, labels, agg, by, filters, query }: BuilderProps) {
   const time = useTime();
   const { params } = useRoute();
   const raw = params.getAll("f");
-  const base = `/api/metrics/labels?${time.query}&metric=${encodeURIComponent(metric.name)}`;
-  const labels = useApi<{ labels: string[] }>(base).data?.labels ?? [];
   const [label, setLabel] = useState("");
   useEffect(() => setLabel(""), [metric.name]);
-  const values = useApi<{ values: string[] }>(label ? `${base}&label=${encodeURIComponent(label)}` : null);
+  const values = useApi<{ values: string[] }>(
+    label ? `/api/metrics/labels?${time.query}&metric=${encodeURIComponent(metric.name)}&label=${encodeURIComponent(label)}` : null,
+  );
+  const swap = (i: number, to?: string) => setParams({ f: raw.flatMap((f, j) => (i !== j ? [f] : to ? [to] : [])) });
   return (
     <>
       <div className="builder">
-        <strong>{metric.name}</strong>
-        <select aria-label="Aggregation" value={agg} onChange={(e) => setParams({ agg: e.target.value })}>
-          {AGGREGATIONS[metric.type].map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.label}
-            </option>
-          ))}
-        </select>
-        <div className="group">
-          <span>by</span>
-          {by.map((l) => (
-            <span key={l} className="chip">
-              {l}
-              <button aria-label={`Stop grouping by ${l}`} onClick={() => setParams({ by: by.filter((x) => x !== l) })}>
-                ✕
-              </button>
-            </span>
-          ))}
-          <select aria-label="Group by" value="" onChange={(e) => setParams({ by: [...by, e.target.value] })}>
-            <option value="">{by.length ? "+ label" : "everything"}</option>
-            {labels.filter((l) => !by.includes(l)).map((l) => (
-              <option key={l}>{l}</option>
-            ))}
-          </select>
-        </div>
-        <div className="group">
-          <span>where</span>
-          {filters.map((f, i) => (
-            <span key={raw[i]} className={`chip ${f.exclude ? "not" : ""}`}>
-              {f.exclude && "NOT "}
-              {f.label}: {f.value || "none"}
-              <button aria-label={`Remove filter ${raw[i]}`} onClick={() => setParams({ f: raw.filter((_, j) => j !== i) })}>
-                ✕
-              </button>
-            </span>
-          ))}
-          <select aria-label="Filter label" value={label} onChange={(e) => setLabel(e.target.value)}>
-            <option value="">+ filter</option>
-            {labels.map((l) => (
-              <option key={l}>{l}</option>
-            ))}
-          </select>
-          {label && (
-            <select
-              aria-label="Filter value"
-              value=""
-              onChange={(e) => {
-                const f = `${label}=${e.target.value}`;
-                if (!raw.includes(f)) setParams({ f: [...raw, f] });
-                setLabel("");
-              }}
-            >
-              <option value="">{values.loading ? "Loading…" : "is…"}</option>
-              {!values.loading && values.data?.values.map((v) => <option key={v}>{v}</option>)}
-            </select>
-          )}
-        </div>
-        <button className="end" onClick={() => setParams({ expr: query })}>
+        <b className="mono">{metric.name}</b>
+        <Select width={170} aria-label="Aggregation" value={agg} options={AGGREGATIONS[metric.type].map((a) => ({ value: a.id, label: a.label }))} onValueChange={(v) => setParams({ agg: v })} />
+        <span className="muted">by</span>
+        {by.map((l) => (
+          <span key={l} className="group-chip">
+            {l}
+            <button aria-label={`Stop grouping by ${l}`} onClick={() => setParams({ by: by.filter((x) => x !== l) })}>
+              ×
+            </button>
+          </span>
+        ))}
+        {/* The key resets the menu after each choice. */}
+        <Select key={by.join()} width={150} aria-label="Group by" placeholder={by.length ? "+ label" : "everything"} options={options(labels.filter((l) => !by.includes(l)))} onValueChange={(v) => setParams({ by: [...by, v] })} />
+        <span className="muted">where</span>
+        {filters.map((f, i) => (
+          <FilterChip
+            key={raw[i]}
+            field={f.label}
+            value={f.value || "not set"}
+            exclude={f.exclude}
+            onRemove={() => swap(i)}
+            onClick={() => swap(i, `${f.exclude ? "" : "-"}${f.label}=${f.value}`)}
+          />
+        ))}
+        <Select key={`${raw.join()}-${label === ""}`} width={150} aria-label="Filter label" placeholder="+ filter" value={label || undefined} options={options(labels)} onValueChange={setLabel} />
+        {label && values.data && !values.loading && (
+          <Select
+            key={label}
+            width={180}
+            defaultOpen
+            aria-label="Filter value"
+            placeholder="is…"
+            options={options(values.data.values.filter(Boolean))}
+            onValueChange={(v) => {
+              const f = `${label}=${v}`;
+              if (!raw.includes(f)) setParams({ f: [...raw, f] });
+              setLabel("");
+            }}
+          />
+        )}
+        <Button className="end" size="sm" onClick={() => setParams({ expr: query })}>
           Edit as MetricsQL
-        </button>
+        </Button>
       </div>
       <p className="query mono">{query}</p>
     </>
@@ -207,11 +196,13 @@ function CodeEditor({ expr }: { expr: string }) {
           }
         }}
       />
-      <button>Run</button>
+      <Button type="submit" variant="primary">
+        Run query
+      </Button>
       <span className="muted">Ctrl+Enter or ⌘+Enter</span>
-      <button type="button" className="end" onClick={() => setParams({ expr: null })}>
+      <Button className="end" onClick={() => setParams({ expr: null })}>
         Back to builder
-      </button>
+      </Button>
     </form>
   );
 }
@@ -224,66 +215,73 @@ type ResultsProps = {
 };
 
 function Results({ data, title, format, config }: ResultsProps) {
+  const time = useTime();
   const [hover, setHover] = useState<string | null>(null);
+  const serviceSlot = useSlot();
   const rows = useMemo(() => {
     const keyed = data.series.map((s) => ({ ...s, key: JSON.stringify(Object.entries(s.labels).sort()) }));
+    // One line per service takes the colour the service has everywhere else.
+    const services = new Set(keyed.map((s) => s.service).filter(Boolean)).size === keyed.length;
     // Colours go by name, not by rank, so they stay put while values change.
     const order = keyed.map((s) => s.key).sort();
     return keyed.map((s) => {
       const i = order.indexOf(s.key);
       const label = Object.entries(s.labels).map(([k, v]) => (k === "__name__" ? v : `${k}: ${v}`)).join(", ") || "all";
-      return { ...s, label, color: i < 8 ? `var(--series-${i + 1})` : "var(--muted)" };
+      return { ...s, label, slot: services ? serviceSlot(s.service!) : slotAt(i) };
     });
-  }, [data]);
+  }, [data, serviceSlot]);
+  const { times, values } = useMemo(() => align(rows.map((r) => r.points), data.step, time.start, time.end), [rows, data, time.start, time.end]);
   return (
     <>
-      <LineChart title={title} label={title} lines={rows} step={data.step} format={format} height={320} highlight={hover} />
+      <Card className="pad">
+        <LineChart
+          title={title}
+          times={times}
+          series={rows.map((r, i) => ({ name: r.label, values: values[i]!, colorIndex: r.slot }))}
+          hideLegend
+          endLabels={false}
+          highlight={hover}
+          height={300}
+          formatValue={format}
+          onZoom={([a, b]) => zoomTo(a / 1000, b / 1000)}
+        />
+      </Card>
       {rows.length > 0 && (
-        <div className="card flush scroll">
-          <table className="rows big">
-            <thead>
-              <tr>
-                <th className="wide">Series</th>
-                <th className="num">Average</th>
-                <th className="num">Min</th>
-                <th className="num">Max</th>
-                <th className="num">Latest</th>
-                <th>Go to</th>
-              </tr>
-            </thead>
-            <tbody>
+        <div className="card scroll">
+          <Table density="summary" className="wide">
+            <TableHead>
+              <TableHeaderCell className="grow">Series</TableHeaderCell>
+              <TableHeaderCell numeric>Average</TableHeaderCell>
+              <TableHeaderCell numeric>Min</TableHeaderCell>
+              <TableHeaderCell numeric>Max</TableHeaderCell>
+              <TableHeaderCell numeric>Latest</TableHeaderCell>
+              <TableHeaderCell className="goto">Go to</TableHeaderCell>
+            </TableHead>
+            <TableBody>
               {rows.map((s) => (
-                <tr key={s.key} onMouseEnter={() => setHover(s.key)} onMouseLeave={() => setHover(null)}>
-                  <td>
-                    <i style={{ background: s.color }} />{" "}
-                    {Object.keys(s.labels).length === 0
-                      ? "All"
-                      : Object.entries(s.labels).map(([k, v]) => (
-                          <span key={k} className="chip">
-                            {k}: {v}
-                          </span>
-                        ))}
-                  </td>
+                <TableRow key={s.key} onMouseEnter={() => setHover(s.label)} onMouseLeave={() => setHover(null)}>
+                  <TableCell truncate title={s.label}>
+                    <i className="key" style={{ background: slotColor(s.slot) }} /> <span className="mono">{s.label}</span>
+                  </TableCell>
                   {[s.avg, s.min, s.max, s.last].map((v, i) => (
-                    <td key={i} className="num">
+                    <TableCell key={i} numeric>
                       {format(v)}
-                    </td>
+                    </TableCell>
                   ))}
-                  <td>
+                  <TableCell className="goto">
                     {s.service ? (
                       <>
-                        <a href={href(["services", s.service])}>Service</a>{" "}
-                        {config.traces && <a href={href(["traces"], { f: `service=${s.service}` })}>Traces</a>}{" "}
+                        <a href={href(["services", s.service])}>Service</a> {config.traces && <a href={href(["traces"], { f: `service=${s.service}` })}>Traces</a>}{" "}
                         {config.logs && <a href={href(["logs"], { f: `service=${s.service}` })}>Logs</a>}
                       </>
                     ) : (
                       "–"
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
       {data.total > rows.length && (

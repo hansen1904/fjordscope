@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildQuery, type Filter } from "./metricsql.ts";
+import { buildQuery, type Filter, selector } from "./metricsql.ts";
 
 const f = (label: string, value: string, exclude = false): Filter => ({ label, value, exclude });
 
@@ -24,4 +24,11 @@ test("unusual names are quoted and several values become an escaped regex", () =
     buildQuery({ name: "a.b", type: "gauge" }, "avg", ["s.n"], [f("s.n", 'q"'), f("k", "1.5"), f("k", "2"), f("z", "n", true)], 900),
     String.raw`avg by ("s.n") ({__name__="a.b", "s.n"="q\"", k=~"1\\.5|2", z!="n"})`,
   );
+});
+
+test("the environment is matched under any of its labels", () => {
+  const filters = [{ label: "a", value: "1", exclude: false }];
+  assert.equal(selector("up", filters, { labels: ["env", "stage"], value: "prod" }), 'up{a="1", env="prod" or a="1", stage="prod"}');
+  assert.equal(selector("up", [], { labels: ["env", "stage"], value: "" }), 'up{env="", stage=""}');
+  assert.equal(selector("up", [], undefined), "up");
 });

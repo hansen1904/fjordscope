@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 export type Route = { path: string[]; params: URLSearchParams };
 
 /** Parameters that follow the user from page to page. */
-const GLOBAL = ["range", "from", "to", "live"];
+const GLOBAL = ["env", "range", "from", "to", "live"];
 
 const subscribe = (fn: () => void) => {
   addEventListener("hashchange", fn);
@@ -30,11 +30,11 @@ function safeDecode(s: string): string {
 const build = (path: string[], q: URLSearchParams) =>
   `#/${path.map(encodeURIComponent).join("/")}${q.size ? `?${q}` : ""}`;
 
-/** Link to another page. The time range is kept. */
+/** Link to another page. The environment and time range are kept, unless params sets them. */
 export function href(path: string[], params: Record<string, string | string[]> = {}): string {
   const current = parse(location.hash).params;
   const q = new URLSearchParams();
-  for (const k of GLOBAL) if (current.has(k)) q.set(k, current.get(k)!);
+  for (const k of GLOBAL) if (current.has(k) && !(k in params)) q.set(k, current.get(k)!);
   for (const [k, v] of Object.entries(params)) for (const x of [v].flat()) q.append(k, x);
   return build(path, q);
 }

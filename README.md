@@ -20,9 +20,10 @@ Open <http://localhost:8080>. New traces take about 30 seconds to appear.
 In the demo, payments become slow and start failing for one minute in every
 five. To find out why:
 
-1. Open **payment** and drag across a spike in the latency chart to zoom in.
-2. Choose **View errors** and open a span.
-3. Select a span in the flame graph and open its **Logs** tab.
+1. Open **payment** in prod and drag across a spike in the latency chart.
+2. Choose **View traces**, tick **Error** under Status, and open a span.
+3. Choose **Open full trace**. The red line says where the error started, and
+   the **Logs & events** tab of that span says why.
 
 The service map fills in after a minute or two.
 
@@ -36,8 +37,8 @@ The demo services log in different ways on purpose:
 
 ## Features
 
-- **Services:** request rate, error rate and latency, with the operations and
-  dependencies of each service.
+- **Services:** request rate, error rate and latency per environment, with the
+  releases, operations and dependencies of each service.
 - **Service map:** calls between services. It needs VictoriaTraces to run with
   the experimental `-servicegraph.enableTask=true` flag, and spans of both kinds,
   client and server.
@@ -47,8 +48,10 @@ The demo services log in different ways on purpose:
 - **Traces and logs explorers:** filters with counts, a volume histogram, and a
   side panel that keeps your place in the list. Press `j` and `k` to move between
   entries and `Esc` to close.
-- **Trace view:** flame graph, waterfall, time per service, and linked logs.
-- **Shareable links:** time range, filters and search are all in the URL.
+- **Trace view:** flame graph and waterfall, where an error started, time per
+  service, span events and links, and the logs of each span.
+- **Light and dark theme**, following the system unless you choose one.
+- **Shareable links:** environment, time range, filters and search are all in the URL.
 
 The search box takes plain words or [LogsQL](https://docs.victoriametrics.com/victorialogs/logsql/).
 
