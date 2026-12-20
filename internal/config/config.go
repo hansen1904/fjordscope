@@ -31,6 +31,10 @@ type Fields struct {
 	TraceID []string `yaml:"trace_id"`
 	SpanID  []string `yaml:"span_id"`
 	Level   []string `yaml:"level"`
+	// SeverityNumber is the OpenTelemetry number, used when there is no level.
+	SeverityNumber []string `yaml:"severity_number"`
+	Environment    []string `yaml:"environment"`
+	Version        []string `yaml:"version"`
 }
 
 type Metrics struct {
@@ -47,6 +51,10 @@ func Default() Config {
 			TraceID: []string{"trace_id", "traceId", "traceID", "TraceId"},
 			SpanID:  []string{"span_id", "spanId", "spanID", "SpanId"},
 			Level:   []string{"severity_text", "level", "severity"},
+
+			SeverityNumber: []string{"severity_number"},
+			Environment:    []string{"deployment.environment.name", "deployment.environment", "environment", "env"},
+			Version:        []string{"service.version", "service_version", "version"},
 		},
 		Metrics: Metrics{
 			DurationHistogram: "http_server_request_duration_seconds",

@@ -84,7 +84,11 @@ func (s *Server) getMetricNames(r *http.Request) (any, error) {
 	if s.cfg.Backends.Metrics == "" {
 		return nil, notConfigured("metrics")
 	}
-	names, err := s.metricStrings(r, "/api/v1/label/__name__/values", metricNameLimit, "")
+	match := ""
+	if env := r.URL.Query().Get("env"); env != allEnvironments {
+		match = s.selector("", env, "")
+	}
+	names, err := s.metricStrings(r, "/api/v1/label/__name__/values", metricNameLimit, match)
 	if err != nil {
 		return nil, err
 	}

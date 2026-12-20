@@ -27,6 +27,8 @@ const (
 	fieldService = "service"
 	fieldLevel   = "level"  // logs
 	fieldStatus  = "status" // spans
+
+	fieldDuration = "duration" // spans, in the ranges of durationRanges
 )
 
 const spanService = "resource_attr:service.name"
@@ -41,8 +43,50 @@ type signal struct {
 	// group turns the values of groupBy into a virtual value.
 	group func(map[string]string) string
 	// groupField is the virtual name of that value.
-	groupField string
-	services   []string
+	groupField  string
+	services    []string
+	environment []string
+}
+
+// allEnvironments and noEnvironment are the special values of the env argument.
+const (
+	allEnvironments = ""
+	noEnvironment   = "__not_set__"
+)
+
+func environmentFilter(names []string, env string) string {
+	if env == noEnvironment {
+		return noField(names)
+	}
+	return anyField(names, env)
+}
+
+// resourceFields returns the names that resource attributes have on spans.
+func resourceFields(names []string) []string {
+	out := make([]string, len(names))
+	for i, n := range names {
+		out[i] = "resource_attr:" + n
+	}
+	return out
+}
+
+func (s *Server) logSignal() signal {
+	return signal{
+		name: "logs", backend: s.cfg.Backends.Logs, base: "*",
+		groupBy:    append(slices.Clone(s.cfg.Fields.Level), s.cfg.Fields.SeverityNumber...),
+		groupField: fieldLevel, group: s.level,
+		services: s.cfg.Fields.Service, environment: s.cfg.Fields.Environment,
+	}
+}
+
+func (s *Server) spanSignal() signal {
+	return signal{
+		// VictoriaTraces also stores index entries, which have no name.
+		name: "spans", backend: s.cfg.Backends.Traces, base: "name:*",
+		groupBy: []string{"status_code"}, groupField: fieldStatus,
+		group:    func(f map[string]string) string { return spanStatus(f["status_code"]) },
+		services: []string{spanService}, environment: resourceFields(s.cfg.Fields.Environment),
+	}
 }
 
 func (s *Server) signal(r *http.Request) (signal, error) {
@@ -51,21 +95,12 @@ func (s *Server) signal(r *http.Request) (signal, error) {
 		if s.cfg.Backends.Logs == "" {
 			return signal{}, notConfigured("logs")
 		}
-		return signal{
-			name: "logs", backend: s.cfg.Backends.Logs, base: "*",
-			groupBy: s.cfg.Fields.Level, groupField: fieldLevel, services: s.cfg.Fields.Service,
-			group: func(f map[string]string) string { return normalizeLevel(firstField(f, s.cfg.Fields.Level)) },
-		}, nil
+		return s.logSignal(), nil
 	case "spans":
 		if s.cfg.Backends.Traces == "" {
 			return signal{}, notConfigured("traces")
 		}
-		return signal{
-			// VictoriaTraces also stores index entries, which have no name.
-			name: "spans", backend: s.cfg.Backends.Traces, base: "name:*",
-			groupBy: []string{"status_code"}, groupField: fieldStatus, services: []string{spanService},
-			group: func(f map[string]string) string { return spanStatus(f["status_code"]) },
-		}, nil
+		return s.spanSignal(), nil
 	}
 	return signal{}, &apiError{http.StatusNotFound, "no such signal"}
 }
@@ -85,6 +120,7 @@ type filter struct {
 
 type search struct {
 	tr      timeRange
+	env     string
 	query   string
 	filters []filter
 	extra   []string // ready-made LogsQL filters
@@ -98,7 +134,7 @@ func parseSearch(r *http.Request, sig signal) (search, error) {
 	if err != nil {
 		return search{}, err
 	}
-	out := search{tr: tr, query: strings.TrimSpace(args.Get("q"))}
+	out := search{tr: tr, env: args.Get("env"), query: strings.TrimSpace(args.Get("q"))}
 	switch {
 	case out.query == "":
 		out.query = "*"
@@ -116,15 +152,6 @@ func parseSearch(r *http.Request, sig signal) (search, error) {
 		out.filters = append(out.filters, filter{field, value, exclude})
 	}
 	if sig.name == "spans" {
-		for arg, op := range map[string]string{"minMs": ">=", "maxMs": "<="} {
-			if v := args.Get(arg); v != "" {
-				ms, err := strconv.ParseInt(v, 10, 64)
-				if err != nil || ms < 0 || ms > int64(maxRange/time.Millisecond) {
-					return out, badRequest("%s must be a whole number of milliseconds", arg)
-				}
-				out.extra = append(out.extra, fmt.Sprintf("duration:%s%d", op, ms*int64(time.Millisecond)))
-			}
-		}
 		if args.Get("root") == "1" {
 			out.extra = append(out.extra, `parent_span_id:""`)
 		}
@@ -136,6 +163,9 @@ func parseSearch(r *http.Request, sig signal) (search, error) {
 // out, so that a facet can show the values that are not selected.
 func (s *Server) form(sig signal, q search, skip string) url.Values {
 	filters := append([]string{sig.base}, q.extra...)
+	if q.env != allEnvironments {
+		filters = append(filters, environmentFilter(sig.environment, q.env))
+	}
 	include := map[string][]string{}
 	var order []string
 	for _, f := range q.filters {
@@ -162,10 +192,37 @@ func (s *Server) form(sig signal, q search, skip string) url.Values {
 }
 
 var levelPatterns = map[string]string{
-	"error": "(?i)^(err|fatal|crit|panic$|alert$|emergency$)",
+	"fatal": "(?i)^(fatal|crit|emerg|panic$|alert$)",
+	"error": "(?i)^err",
 	"warn":  "(?i)^warn",
 	"info":  "(?i)^(info|notice$)",
-	"debug": "(?i)^(debug|trace)",
+	"debug": "(?i)^debug",
+	"trace": "(?i)^trace",
+}
+
+// durationRanges are the values of the duration facet, slowest first.
+var durationRanges = []struct {
+	value    string
+	from, to time.Duration // to is exclusive, and 0 for no limit
+}{
+	{"2s-", 2 * time.Second, 0},
+	{"1s-2s", time.Second, 2 * time.Second},
+	{"100ms-1s", 100 * time.Millisecond, time.Second},
+	{"10ms-100ms", 10 * time.Millisecond, 100 * time.Millisecond},
+	{"0-10ms", 0, 10 * time.Millisecond},
+}
+
+func durationFilter(value string) string {
+	for _, d := range durationRanges {
+		if d.value == value {
+			f := fmt.Sprintf("duration:>=%d", d.from.Nanoseconds())
+			if d.to > 0 {
+				f += fmt.Sprintf(" duration:<%d", d.to.Nanoseconds())
+			}
+			return "(" + f + ")"
+		}
+	}
+	return strconv.Quote(fieldDuration) + ":=" + strconv.Quote(value)
 }
 
 func (s *Server) fieldFilter(sig signal, field, value string) string {
@@ -177,9 +234,11 @@ func (s *Server) fieldFilter(sig signal, field, value string) string {
 			return `status_code:="2"`
 		}
 		return `!status_code:="2"`
+	case field == fieldDuration && sig.name == "spans":
+		return durationFilter(value)
 	case field == fieldLevel && sig.name == "logs":
 		if value == "" {
-			return noField(s.cfg.Fields.Level)
+			return noField(sig.groupBy)
 		}
 		pattern, ok := levelPatterns[value]
 		if !ok {
@@ -188,6 +247,11 @@ func (s *Server) fieldFilter(sig signal, field, value string) string {
 		parts := make([]string, len(s.cfg.Fields.Level))
 		for i, n := range s.cfg.Fields.Level {
 			parts[i] = strconv.Quote(n) + ":~" + strconv.Quote(pattern)
+		}
+		if i := slices.Index(severityLevels, value); i >= 0 {
+			for _, n := range s.cfg.Fields.SeverityNumber {
+				parts = append(parts, fmt.Sprintf("(%s %s:range[%d, %d])", noField(s.cfg.Fields.Level), strconv.Quote(n), i*4+1, i*4+4))
+			}
 		}
 		return "(" + strings.Join(parts, " or ") + ")"
 	}
@@ -205,6 +269,9 @@ type SpanRow struct {
 	Error      bool              `json:"error"`
 	HTTPStatus string            `json:"httpStatus"`
 	Fields     map[string]string `json:"fields"`
+
+	Environment string `json:"environment"`
+	Version     string `json:"version"`
 }
 
 func (s *Server) exploreList(r *http.Request) (any, error) {
@@ -235,7 +302,7 @@ func (s *Server) exploreList(r *http.Request) (any, error) {
 		return map[string]any{"rows": logs, "limit": listLimit}, nil
 	}
 	spans := []SpanRow{}
-	err = eachLine(body, func(f map[string]string) { spans = append(spans, toSpanRow(f)) })
+	err = eachLine(body, func(f map[string]string) { spans = append(spans, s.toSpanRow(f)) })
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +312,7 @@ func (s *Server) exploreList(r *http.Request) (any, error) {
 	return map[string]any{"rows": spans, "limit": listLimit}, nil
 }
 
-func toSpanRow(f map[string]string) SpanRow {
+func (s *Server) toSpanRow(f map[string]string) SpanRow {
 	ns, _ := strconv.ParseInt(f["duration"], 10, 64)
 	start := f["_time"]
 	if n, err := strconv.ParseInt(f["start_time_unix_nano"], 10, 64); err == nil {
@@ -257,9 +324,12 @@ func toSpanRow(f map[string]string) SpanRow {
 		DurationUs: ns / 1000, Error: spanStatus(f["status_code"]) == "error",
 		HTTPStatus: firstField(f, []string{"span_attr:http.response.status_code", "span_attr:http.status_code"}),
 		Fields:     f,
+
+		Environment: firstField(f, resourceFields(s.cfg.Fields.Environment)),
+		Version:     firstField(f, resourceFields(s.cfg.Fields.Version)),
 	}
 	for k := range f {
-		if strings.HasPrefix(k, "_") || strings.HasSuffix(k, "_unix_nano") || strings.HasPrefix(k, "trace_id_idx") || k == "flags" {
+		if strings.HasPrefix(k, "_") || strings.HasPrefix(k, "event:") || strings.HasPrefix(k, "link:") || strings.HasSuffix(k, "_unix_nano") || strings.HasPrefix(k, "trace_id_idx") || k == "flags" {
 			delete(f, k)
 		}
 	}
@@ -364,8 +434,11 @@ func (s *Server) exploreFacets(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	facets := make([]Facet, 2)
-	errs := make([]error, 3)
+	facets := make([]Facet, 2, 3)
+	errs := make([]error, 4)
+	if sig.name == "spans" {
+		facets = facets[:3]
+	}
 	var others []Facet
 	var wg sync.WaitGroup
 	// The backend rounds start down to a whole step, so one large bucket would
@@ -384,6 +457,9 @@ func (s *Server) exploreFacets(r *http.Request) (any, error) {
 	virtual(0, fieldService, sig.services, func(f map[string]string) string { return firstField(f, sig.services) })
 	virtual(1, sig.groupField, sig.groupBy, sig.group)
 	wg.Go(func() { others, errs[2] = s.storedFacets(r, sig, q) })
+	if sig.name == "spans" {
+		wg.Go(func() { facets[2], errs[3] = s.durationFacet(r, sig, q) })
+	}
 	wg.Wait()
 	for _, err := range errs {
 		if err != nil {
@@ -391,6 +467,27 @@ func (s *Server) exploreFacets(r *http.Request) (any, error) {
 		}
 	}
 	return map[string]any{"facets": append(facets, others...)}, nil
+}
+
+func (s *Server) durationFacet(r *http.Request, sig signal, q search) (Facet, error) {
+	counts := make([]string, len(durationRanges))
+	for i, d := range durationRanges {
+		counts[i] = fmt.Sprintf("count() if %s d%d", durationFilter(d.value), i)
+	}
+	form := s.form(sig, q, fieldDuration)
+	form.Set("query", q.query+" | stats "+strings.Join(counts, ", "))
+	out := Facet{Field: fieldDuration, Values: []FacetValue{}}
+	body, err := s.query(r.Context(), sig.backend, "/select/logsql/query", form)
+	if err != nil {
+		return out, err
+	}
+	err = eachLine(body, func(f map[string]string) {
+		for i, d := range durationRanges {
+			n, _ := strconv.ParseInt(f[fmt.Sprintf("d%d", i)], 10, 64)
+			out.Values = append(out.Values, FacetValue{d.value, n})
+		}
+	})
+	return out, err
 }
 
 func toFacet(field string, counts map[string]int64) Facet {
@@ -439,7 +536,7 @@ func (s *Server) storedFacets(r *http.Request, sig signal, q search) ([]Facet, e
 	out := []Facet{}
 	add := func(resp response, only string) {
 		for _, f := range resp.Facets {
-			if s.hiddenFacet(sig, f.FieldName) || only != "" && f.FieldName != only {
+			if s.hiddenFacet(sig, f.FieldName) || q.env != allEnvironments && slices.Contains(sig.environment, f.FieldName) || only != "" && f.FieldName != only {
 				continue
 			}
 			facet := Facet{Field: f.FieldName}
@@ -455,7 +552,7 @@ func (s *Server) storedFacets(r *http.Request, sig signal, q search) ([]Facet, e
 		}
 	}
 	add(main, "")
-	done := map[string]bool{fieldService: true, sig.groupField: true}
+	done := map[string]bool{fieldService: true, sig.groupField: true, fieldDuration: true}
 	for _, f := range q.filters {
 		if done[f.field] {
 			continue
@@ -477,79 +574,11 @@ func (s *Server) hiddenFacet(sig signal, field string) bool {
 		return true
 	}
 	if sig.name == "logs" {
-		return slices.Contains(s.cfg.Fields.TraceID, field) || slices.Contains(s.cfg.Fields.SpanID, field) || field == "severity_number"
+		return slices.Contains(s.cfg.Fields.TraceID, field) || slices.Contains(s.cfg.Fields.SpanID, field)
 	}
 	switch field {
 	case "trace_id", "span_id", "parent_span_id", "flags", "duration", "kind":
 		return true
 	}
-	return strings.HasSuffix(field, "_unix_nano") || strings.HasPrefix(field, "trace_id_idx")
-}
-
-// Resource summarises one operation of a service.
-type Resource struct {
-	Name       string  `json:"name"`
-	Hits       int64   `json:"hits"`
-	ErrorRatio float64 `json:"errorRatio"`
-	P50Us      int64   `json:"p50Us"`
-	P95Us      int64   `json:"p95Us"`
-}
-
-func (s *Server) getServiceResources(r *http.Request) (any, error) {
-	if s.cfg.Backends.Traces == "" {
-		return nil, notConfigured("traces")
-	}
-	tr, err := parseRange(r)
-	if err != nil {
-		return nil, err
-	}
-	body, err := s.query(r.Context(), s.cfg.Backends.Traces, "/select/logsql/query", url.Values{
-		"query":         {`name:* | stats by (name) count() hits, count() if (status_code:="2") errors, quantile(0.5, duration) p50, quantile(0.95, duration) p95 | sort by (hits desc) limit 50`},
-		"extra_filters": {anyField([]string{spanService}, r.PathValue("service"))},
-		"start":         {tr.start.UTC().Format(time.RFC3339Nano)}, "end": {tr.end.UTC().Format(time.RFC3339Nano)},
-	})
-	if err != nil {
-		return nil, err
-	}
-	out := []Resource{}
-	err = eachLine(body, func(f map[string]string) {
-		num := func(k string) float64 { v, _ := strconv.ParseFloat(f[k], 64); return v }
-		res := Resource{Name: f["name"], Hits: int64(num("hits")), P50Us: int64(num("p50") / 1000), P95Us: int64(num("p95") / 1000)}
-		if res.Hits > 0 {
-			res.ErrorRatio = num("errors") / num("hits")
-		}
-		out = append(out, res)
-	})
-	return map[string]any{"resources": out}, err
-}
-
-// Edge is a call from one service to another.
-type Edge struct {
-	Parent    string `json:"parent"`
-	Child     string `json:"child"`
-	CallCount int64  `json:"callCount"`
-}
-
-func (s *Server) getMap(r *http.Request) (any, error) {
-	if s.cfg.Backends.Traces == "" {
-		return nil, notConfigured("traces")
-	}
-	tr, err := parseRange(r)
-	if err != nil {
-		return nil, err
-	}
-	body, err := s.get(r.Context(), s.cfg.Backends.Traces, "/select/jaeger/api/dependencies", url.Values{
-		"endTs":    {strconv.FormatInt(tr.end.UnixMilli(), 10)},
-		"lookback": {strconv.FormatInt(tr.end.Sub(tr.start).Milliseconds(), 10)},
-	})
-	if err != nil {
-		return nil, err
-	}
-	resp := struct {
-		Data []Edge `json:"data"`
-	}{Data: []Edge{}}
-	if err := json.Unmarshal(body, &resp); err != nil {
-		return nil, fmt.Errorf("parsing dependencies: %w", err)
-	}
-	return map[string]any{"edges": resp.Data}, nil
+	return strings.HasPrefix(field, "event:event_time") || strings.HasPrefix(field, "link:") || strings.HasSuffix(field, "_unix_nano") || strings.HasPrefix(field, "trace_id_idx")
 }

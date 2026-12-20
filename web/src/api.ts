@@ -49,7 +49,7 @@ export type Span = {
   offsetUs: number;
   durationUs: number;
   error: boolean;
-  tags: Record<string, string>;
+  attributes: Record<string, string>;
 };
 export type Trace = {
   id: string;

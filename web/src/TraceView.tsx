@@ -197,7 +197,7 @@ export function TraceView({ id, spanId }: { id: string; spanId?: string }) {
         <span className="muted">
           {duration(selected.durationUs)} ({((selected.durationUs / total) * 100).toFixed(1)}% of trace)
         </span>
-        {selected.error && <span className="pill error">✕ {selected.tags["otel.status_description"] || "failed"}</span>}
+        {selected.error && <span className="pill error">✕ {selected.attributes["error.type"] || "failed"}</span>}
       </div>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "info"} onClick={() => setTab("info")}>
@@ -208,7 +208,7 @@ export function TraceView({ id, spanId }: { id: string; spanId?: string }) {
         </button>
       </div>
       {tab === "info" ? (
-        <Attributes fields={selected.tags} />
+        <Attributes fields={selected.attributes} />
       ) : (
         <>
           <label className="check">

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -17,13 +18,16 @@ const logLimit = 200
 
 // Log is a log entry with its mapped fields pulled out.
 type Log struct {
-	Time    time.Time         `json:"time"`
-	Message string            `json:"message"`
-	Service string            `json:"service"`
-	Level   string            `json:"level"`
-	TraceID string            `json:"traceId"`
-	SpanID  string            `json:"spanId"`
-	Fields  map[string]string `json:"fields"`
+	Time    time.Time `json:"time"`
+	Message string    `json:"message"`
+	Service string    `json:"service"`
+	Level   string    `json:"level"`
+	// Environment and Version are empty when the entry does not say.
+	Environment string            `json:"environment"`
+	Version     string            `json:"version"`
+	TraceID     string            `json:"traceId"`
+	SpanID      string            `json:"spanId"`
+	Fields      map[string]string `json:"fields"`
 	// Approximate is set when the entry has no trace ID and was matched on
 	// service and time instead.
 	Approximate bool `json:"approximate"`
@@ -65,9 +69,12 @@ func (s *Server) toLog(f map[string]string) Log {
 	l := Log{
 		Time: t, Message: f["_msg"], Fields: f,
 		Service: firstField(f, s.cfg.Fields.Service),
-		Level:   normalizeLevel(firstField(f, s.cfg.Fields.Level)),
-		TraceID: firstField(f, s.cfg.Fields.TraceID),
-		SpanID:  firstField(f, s.cfg.Fields.SpanID),
+		Level:   s.level(f),
+
+		Environment: firstField(f, s.cfg.Fields.Environment),
+		Version:     firstField(f, s.cfg.Fields.Version),
+		TraceID:     firstField(f, s.cfg.Fields.TraceID),
+		SpanID:      firstField(f, s.cfg.Fields.SpanID),
 	}
 	for _, k := range []string{"_time", "_msg", "_stream", "_stream_id"} {
 		delete(f, k)
@@ -75,17 +82,37 @@ func (s *Server) toLog(f map[string]string) Log {
 	return l
 }
 
+// level reads the level of an entry, and falls back to its severity number.
+func (s *Server) level(f map[string]string) string {
+	if l := normalizeLevel(firstField(f, s.cfg.Fields.Level)); l != "" {
+		return l
+	}
+	n, err := strconv.Atoi(firstField(f, s.cfg.Fields.SeverityNumber))
+	if err != nil || n < 1 || n > 24 {
+		return ""
+	}
+	return severityLevels[(n-1)/4]
+}
+
+// severityLevels are the levels of OpenTelemetry's severity numbers, which
+// come in groups of four.
+var severityLevels = []string{"trace", "debug", "info", "warn", "error", "fatal"}
+
 func normalizeLevel(l string) string {
 	l = strings.ToLower(l)
 	switch {
-	case strings.HasPrefix(l, "err"), strings.HasPrefix(l, "fatal"), strings.HasPrefix(l, "crit"), l == "panic", l == "alert", l == "emergency":
+	case strings.HasPrefix(l, "fatal"), strings.HasPrefix(l, "crit"), strings.HasPrefix(l, "emerg"), l == "panic", l == "alert":
+		return "fatal"
+	case strings.HasPrefix(l, "err"):
 		return "error"
 	case strings.HasPrefix(l, "warn"):
 		return "warn"
 	case strings.HasPrefix(l, "info"), l == "notice":
 		return "info"
-	case strings.HasPrefix(l, "debug"), strings.HasPrefix(l, "trace"):
+	case strings.HasPrefix(l, "debug"):
 		return "debug"
+	case strings.HasPrefix(l, "trace"):
+		return "trace"
 	}
 	return l
 }
@@ -109,6 +136,11 @@ func (s *Server) traceLogs(ctx context.Context, t Trace) ([]Log, error) {
 			continue
 		}
 		filter := anyField(s.cfg.Fields.Service, service) + " " + noField(s.cfg.Fields.TraceID)
+		if t.Environment != "" {
+			// The same service may run elsewhere. Entries that do not say where
+			// they come from are still worth showing.
+			filter += " (" + anyField(s.cfg.Fields.Environment, t.Environment) + " or " + noField(s.cfg.Fields.Environment) + ")"
+		}
 		near, err := s.searchLogs(ctx, "*", filter, w.start, w.end)
 		if err != nil {
 			return nil, err
@@ -131,25 +163,44 @@ func sortLogs(logs []Log, newestFirst bool) {
 	})
 }
 
-func (s *Server) logServices(ctx context.Context, tr timeRange) (map[string]Service, error) {
-	names := make([]string, len(s.cfg.Fields.Service))
-	for i, f := range s.cfg.Fields.Service {
-		names[i] = strconv.Quote(f)
+// contextEntries is how many entries to show on each side of a log.
+const contextEntries = 20
+
+// getLogContext returns the entries written just before and after a moment,
+// limited to the ones that match every f=field=value argument.
+func (s *Server) getLogContext(r *http.Request) (any, error) {
+	if s.cfg.Backends.Logs == "" {
+		return nil, notConfigured("logs")
 	}
-	body, err := s.query(ctx, s.cfg.Backends.Logs, "/select/logsql/query", url.Values{
-		"query": {"* | stats by (" + strings.Join(names, ", ") + ") count() hits | limit 1000"},
-		"start": {tr.start.UTC().Format(time.RFC3339)}, "end": {tr.end.UTC().Format(time.RFC3339)},
-	})
+	at, err := time.Parse(time.RFC3339Nano, r.URL.Query().Get("time"))
+	if err != nil {
+		return nil, badRequest("time must look like 2026-01-31T12:00:00Z")
+	}
+	sig := s.logSignal()
+	var filters []string
+	for _, f := range r.URL.Query()["f"] {
+		field, value, ok := strings.Cut(f, "=")
+		if !ok || field == "" {
+			return nil, badRequest("a filter must look like field=value")
+		}
+		filters = append(filters, s.fieldFilter(sig, field, value))
+	}
+	if len(filters) == 0 {
+		return nil, badRequest("at least one filter is required")
+	}
+	// The end of a range is exclusive and the start is inclusive, so the entry
+	// itself comes first in the second half.
+	before, err := s.searchLogs(r.Context(), "* | sort by (_time desc) limit "+strconv.Itoa(contextEntries), strings.Join(filters, " "), at.Add(-time.Hour), at.Add(-1))
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]Service{}
-	err = eachLine(body, func(f map[string]string) {
-		if name := firstField(f, s.cfg.Fields.Service); name != "" {
-			out[name] = Service{Name: name}
-		}
-	})
-	return out, err
+	after, err := s.searchLogs(r.Context(), "* | sort by (_time) limit "+strconv.Itoa(contextEntries+1), strings.Join(filters, " "), at, at.Add(time.Hour))
+	if err != nil {
+		return nil, err
+	}
+	logs := append(before, after...)
+	sortLogs(logs, false)
+	return map[string]any{"logs": logs}, nil
 }
 
 // eachLine decodes newline-delimited JSON objects with string values.

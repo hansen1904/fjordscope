@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hansen1904/fjordscope/internal/config"
@@ -44,10 +45,14 @@ func (s *Server) Handler() http.Handler {
 		})
 	}
 	handle("GET /api/config", s.getConfig)
+	handle("GET /api/status", s.getStatus)
+	handle("GET /api/names", s.getNames)
 	handle("GET /api/services", s.getServices)
 	handle("GET /api/services/{service}/metrics", s.getServiceMetrics)
 	handle("GET /api/services/{service}/resources", s.getServiceResources)
+	handle("GET /api/services/{service}/dependencies", s.getDependencies)
 	handle("GET /api/map", s.getMap)
+	handle("GET /api/logs/context", s.getLogContext)
 	handle("GET /api/metrics/names", s.getMetricNames)
 	handle("GET /api/metrics/labels", s.getMetricLabels)
 	handle("GET /api/metrics/query", s.queryMetrics)
@@ -63,7 +68,46 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) getConfig(*http.Request) (any, error) {
 	b := s.cfg.Backends
-	return map[string]bool{"metrics": b.Metrics != "", "logs": b.Logs != "", "traces": b.Traces != ""}, nil
+	return map[string]any{
+		"metrics": b.Metrics != "", "logs": b.Logs != "", "traces": b.Traces != "",
+		"environmentLabels": labelNames(s.cfg.Fields.Environment),
+	}, nil
+}
+
+// getStatus tries every backend, for the page that helps with the first setup.
+func (s *Server) getStatus(r *http.Request) (any, error) {
+	b := s.cfg.Backends
+	checks := []struct {
+		signal, backend, path string
+		form                  url.Values
+	}{
+		{"metrics", b.Metrics, "/api/v1/labels", url.Values{"limit": {"1"}}},
+		{"logs", b.Logs, "/select/logsql/query", url.Values{"query": {"_time:1m"}, "limit": {"1"}}},
+		{"traces", b.Traces, "/select/logsql/query", url.Values{"query": {"_time:1m"}, "limit": {"1"}}},
+	}
+	states := make([]string, len(checks))
+	var wg sync.WaitGroup
+	for i, c := range checks {
+		if c.backend == "" {
+			states[i] = "off"
+			continue
+		}
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+			defer cancel()
+			states[i] = "connected"
+			if _, err := s.query(ctx, c.backend, c.path, c.form); err != nil {
+				log.Printf("checking %s: %v", c.signal, err)
+				states[i] = "failed"
+			}
+		})
+	}
+	wg.Wait()
+	out := map[string]string{}
+	for i, c := range checks {
+		out[c.signal] = states[i]
+	}
+	return out, nil
 }
 
 // apiError is an error whose message is safe and useful to show in the UI.

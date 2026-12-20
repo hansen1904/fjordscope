@@ -11,6 +11,10 @@ fields:
   trace_id: [trace_id, traceId, traceID, TraceId]
   span_id: [span_id, spanId, spanID, SpanId]
   level: [severity_text, level, severity]
+  # Used when an entry has no level. OpenTelemetry counts from 1 to 24.
+  severity_number: [severity_number]
+  environment: [deployment.environment.name, deployment.environment, environment, env]
+  version: [service.version, service_version, version]
 
 # Request metrics. The defaults follow the OpenTelemetry HTTP conventions, as
 # stored by VictoriaMetrics with -opentelemetry.usePrometheusNaming.

@@ -104,16 +104,17 @@ func TestTraceSurvivesLogFailure(t *testing.T) {
 func TestErrors(t *testing.T) {
 	url := fakeBackend(t, false).URL
 	for path, want := range map[string]int{
-		"/api/traces/not-hex":                        400,
-		"/api/traces/" + strings.Repeat("0", 32):     404,
-		"/api/explore/logs/list?start=2&end=1":       400,
-		"/api/explore/logs/list?start=1&end=9999999": 400,
-		"/api/explore/spans/list?minMs=x":            400,
-		"/api/explore/logs/list?f=novalue":           400,
-		"/api/explore/nope/list":                     404,
-		"/api/services/a/resources?start=x":          400,
-		"/api/services/a/metrics":                    404, // not configured
-		"/api/nope":                                  404,
+		"/api/traces/not-hex":                         400,
+		"/api/traces/" + strings.Repeat("0", 32):      404,
+		"/api/explore/logs/list?start=2&end=1":        400,
+		"/api/explore/logs/list?start=1&end=9999999":  400,
+		"/api/logs/context?time=yesterday&f=a=b":      400,
+		"/api/logs/context?time=2026-01-31T12:00:00Z": 400, // nothing to match
+		"/api/explore/logs/list?f=novalue":            400,
+		"/api/explore/nope/list":                      404,
+		"/api/services/a/resources?start=x":           400,
+		"/api/services/a/metrics":                     404, // not configured
+		"/api/nope":                                   404,
 	} {
 		var got traceResponse
 		if code := call(t, url, path, &got); code != want || got.Error == "" {
@@ -125,8 +126,15 @@ func TestErrors(t *testing.T) {
 func TestQueryEscaping(t *testing.T) {
 	s := New(config.Config{Fields: config.Fields{Service: []string{"service.name", "app"}}})
 	evil := `x"} or {a="b`
-	if got, want := s.selector(evil, `c="d"`), `{service_name="x\"} or {a=\"b",c="d" or app="x\"} or {a=\"b",c="d"}`; got != want {
+	if got, want := s.selector(evil, "", `c="d"`), `{service_name="x\"} or {a=\"b",c="d" or app="x\"} or {a=\"b",c="d"}`; got != want {
 		t.Errorf("selector:\n got %s\nwant %s", got, want)
+	}
+	s.cfg.Fields.Environment = []string{"deployment.env", "env"}
+	if got, want := s.selector("", "prod", `c="d"`), `{deployment_env="prod",c="d" or env="prod",c="d"}`; got != want {
+		t.Errorf("selector with environment:\n got %s\nwant %s", got, want)
+	}
+	if got, want := s.selector("", noEnvironment, ""), `{deployment_env="",env=""}`; got != want {
+		t.Errorf("selector without environment:\n got %s\nwant %s", got, want)
 	}
 	if got, want := anyField([]string{"a.b", "c"}, `x" or *`), `("a.b":="x\" or *" or "c":="x\" or *")`; got != want {
 		t.Errorf("anyField:\n got %s\nwant %s", got, want)
@@ -136,7 +144,7 @@ func TestQueryEscaping(t *testing.T) {
 func TestExploreFilters(t *testing.T) {
 	cfg := config.Default()
 	cfg.Backends.Logs, cfg.Backends.Traces = "http://x", "http://x"
-	cfg.Fields.Service, cfg.Fields.Level = []string{"svc", "app"}, []string{"level"}
+	cfg.Fields.Service, cfg.Fields.Level, cfg.Fields.Environment = []string{"svc", "app"}, []string{"level"}, []string{"env", "stage"}
 	s := New(cfg)
 	filters := func(sigName, query, skip string) (string, string) {
 		r := httptest.NewRequest("GET", "/?"+query, nil)
@@ -154,9 +162,11 @@ func TestExploreFilters(t *testing.T) {
 	}
 	for _, tc := range []struct{ signal, query, skip, wantQuery, wantFilters string }{
 		{"logs", "f=service=a&f=service=b&f=-x=1", "", "*", `* !("x":="1") (("svc":="a" or "app":="a") or ("svc":="b" or "app":="b"))`},
-		{"logs", "f=service=a&f=level=warn", "service", "*", `* (("level":~"(?i)^warn"))`},
-		{"logs", "f=level=", "", "*", `* (("level":""))`},
-		{"spans", "f=status=error&minMs=5&root=1", "", "*", `name:* duration:>=5000000 parent_span_id:"" (status_code:="2")`},
+		{"logs", "f=service=a&f=level=warn", "service", "*", `* (("level":~"(?i)^warn" or (("level":"") "severity_number":range[13, 16])))`},
+		{"logs", "f=level=", "", "*", `* (("level":"" "severity_number":""))`},
+		{"spans", "f=status=error&f=duration=1s-2s&root=1", "", "*", `name:* parent_span_id:"" (status_code:="2") ((duration:>=1000000000 duration:<2000000000))`},
+		{"logs", "env=prod", "", "*", `* ("env":="prod" or "stage":="prod")`},
+		{"spans", "env=__not_set__", "", "*", `name:* ("resource_attr:env":"" "resource_attr:stage":"")`},
 		{"spans", "q=POST+/a.b", "", `name:~"(?i)POST /a\\.b"`, "name:*"},
 		{"spans", "f=span_attr:http.route=/a%3Db", "", "*", `name:* ("span_attr:http.route":="/a=b")`},
 	} {
