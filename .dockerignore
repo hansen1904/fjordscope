@@ -3,3 +3,7 @@
 web/dist
 demo
 /fjordscope
+web/e2e
+web/playwright.config.ts
+web/test-results
+web/playwright-report

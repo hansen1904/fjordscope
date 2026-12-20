@@ -70,6 +70,7 @@ Stop the demo with `docker compose down`.
 | `internal/config` | The configuration file and its defaults |
 | `web/src` | The UI, in React and TypeScript |
 | `web/src/ds` | The design system: colours, spacing and components |
+| `web/e2e` | Browser tests |
 | `demo` | The services that make the demo data |
 | `docs/opentelemetry.md` | How Fjordscope reads OpenTelemetry data |
 
@@ -93,10 +94,16 @@ go vet ./...
 go test ./...
 cd web
 npm test
-npm run build     # checks the types too
+npx playwright install --only-shell chromium   # once
+npm run test:e2e  # builds the UI and tests it in a browser
 ```
 
-These don't run automatically on GitHub yet, so please run them yourself.
+The browser tests in `web/e2e` use a fake API with fixed data, so the demo
+doesn't have to run. They also check accessibility, both themes and small
+screens.
+
+GitHub runs all of this on every pull request, and it has to pass before
+merging. For a first contribution, the maintainer has to start it.
 
 ## Open a pull request
 
