@@ -73,6 +73,11 @@ docker run --rm -p 127.0.0.1:8080:8080 \
   ghcr.io/hansen1904/fjordscope:0.1
 ```
 
+Each release is tagged with its exact version (`0.1.0`), its minor version
+(`0.1`, which moves to the newest patch) and `latest` (the newest release).
+Before 1.0 a minor release can change the configuration, so pin `0.1` or an
+exact version rather than `latest`.
+
 The image is for amd64 and arm64. Inside the container Fjordscope listens on
 all addresses on port 8080, and `GET /healthz` answers `ok` without contacting
 the databases, for liveness and readiness probes.

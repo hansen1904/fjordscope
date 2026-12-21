@@ -102,8 +102,9 @@ The browser tests in `web/e2e` use a fake API with fixed data, so the demo
 doesn't have to run. They also check accessibility, both themes and small
 screens.
 
-GitHub runs all of this on every pull request, and it has to pass before
-merging. For a first contribution, the maintainer has to start it.
+GitHub runs all of this on every pull request (the checks Go and Web), and
+also builds the container image and asks it for `/healthz` (the check Image).
+All three have to pass before merging. For a first contribution, the maintainer has to start it.
 
 ## Open a pull request
 
@@ -120,8 +121,9 @@ needs a new one.
 
 The maintainer releases by pushing a tag such as `v0.2.0` on `main`. The
 Release workflow then builds the container image for amd64 and arm64 and
-publishes it as `ghcr.io/hansen1904/fjordscope:0.2.0` and `:0.2`, with
-provenance and an SBOM. Every pull request already builds the image and checks
+publishes it as `ghcr.io/hansen1904/fjordscope:0.2.0`, `:0.2` and `:latest`,
+with provenance and an SBOM. A pre-release such as `v0.3.0-rc.1` gets only its
+exact tag. Every pull request already builds the image and checks
 `/healthz`, so a release only adds the second platform and the push.
 
 By contributing, you agree that your work is licensed under
