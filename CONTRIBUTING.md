@@ -116,5 +116,13 @@ Pull requests go to `main`. The maintainer,
 be merged after that approval. If you push more commits after an approval, it
 needs a new one.
 
+## Releases
+
+The maintainer releases by pushing a tag such as `v0.2.0` on `main`. The
+Release workflow then builds the container image for amd64 and arm64 and
+publishes it as `ghcr.io/hansen1904/fjordscope:0.2.0` and `:0.2`, with
+provenance and an SBOM. Every pull request already builds the image and checks
+`/healthz`, so a release only adds the second platform and the push.
+
 By contributing, you agree that your work is licensed under
 [Apache-2.0](LICENSE), like the rest of the project.

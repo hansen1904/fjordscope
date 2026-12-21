@@ -19,3 +19,4 @@ FROM gcr.io/distroless/static:nonroot
 COPY --from=build /fjordscope /fjordscope
 EXPOSE 8080
 ENTRYPOINT ["/fjordscope"]
+CMD ["-listen=:8080", "-config=/etc/fjordscope/fjordscope.yml"]

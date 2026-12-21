@@ -65,7 +65,19 @@ go build -o fjordscope .
 ./fjordscope -config fjordscope.yml
 ```
 
-**Fjordscope has no login.** It listens on localhost by default. Anyone who can
+Or use the container image, with your configuration mounted:
+
+```sh
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -v "$PWD/fjordscope.yml:/etc/fjordscope/fjordscope.yml:ro" \
+  ghcr.io/hansen1904/fjordscope:0.1
+```
+
+The image is for amd64 and arm64. Inside the container Fjordscope listens on
+all addresses on port 8080, and `GET /healthz` answers `ok` without contacting
+the databases, for liveness and readiness probes.
+
+**Fjordscope has no login.** The binary listens on localhost by default. Anyone who can
 reach it can read all the data it can query, so put it behind an authenticating
 proxy before exposing it.
 
