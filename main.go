@@ -26,10 +26,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("loading %s: %v", *configPath, err)
 	}
-	mux := http.NewServeMux()
-	mux.Handle("/api/", api.New(cfg).Handler())
-	mux.Handle("/", web.Handler())
-	srv := &http.Server{Addr: *listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Addr: *listen, Handler: newHandler(cfg), ReadHeaderTimeout: 10 * time.Second}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -43,4 +40,17 @@ func main() {
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+}
+
+// newHandler serves the API, the UI and /healthz. /healthz does not contact the
+// databases, so a slow database never gets Fjordscope restarted.
+func newHandler(cfg config.Config) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte("ok\n"))
+	})
+	mux.Handle("/api/", api.New(cfg).Handler())
+	mux.Handle("/", web.Handler())
+	return mux
 }

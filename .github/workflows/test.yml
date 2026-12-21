@@ -58,3 +58,27 @@ jobs:
           name: playwright-report
           path: web/playwright-report
           retention-days: 7
+
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          tags: fjordscope:test
+      - name: Start the image and ask it for /healthz
+        run: |
+          printf 'backends:\n  logs: http://127.0.0.1:9428\n' > fjordscope.yml
+          docker run -d --name fjordscope -p 127.0.0.1:8080:8080 \
+            -v "$PWD/fjordscope.yml:/etc/fjordscope/fjordscope.yml:ro" fjordscope:test
+          for i in $(seq 20); do curl -fsS http://127.0.0.1:8080/healthz && exit 0; sleep 1; done
+          docker logs fjordscope
+          exit 1
