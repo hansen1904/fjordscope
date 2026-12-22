@@ -15,6 +15,7 @@ fields:
   severity_number: [severity_number]
   environment: [deployment.environment.name, deployment.environment, environment, env]
   version: [service.version, service_version, version]
+  namespace: [k8s.namespace.name, kubernetes.namespace_name, namespace]
 
 # Request metrics. The defaults follow the OpenTelemetry HTTP conventions, as
 # stored by VictoriaMetrics with -opentelemetry.usePrometheusNaming.

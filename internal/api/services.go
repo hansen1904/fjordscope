@@ -30,12 +30,38 @@ type Service struct {
 	ErrorTrend []*float64 `json:"errorTrend"`
 	P95Trend   []*float64 `json:"p95Trend"`
 	Signals    []string   `json:"signals"`
+	// Instrumented is true when the service sends data itself: traces, request
+	// metrics or logs from an OpenTelemetry SDK. Otherwise only its logs are
+	// collected, as from any Kubernetes workload.
+	Instrumented bool `json:"instrumented"`
+	// Namespace is where its logs come from most, when the logs say so.
+	Namespace string `json:"namespace"`
+}
+
+// sdkField is set by every OpenTelemetry SDK, and not by log collectors.
+const sdkField = "telemetry.sdk.language"
+
+// sighting is one group of stored data: which service, where it came from and
+// whether an SDK sent it.
+type sighting struct {
+	place
+	namespace string
+	hits      int
+	sdk       bool
+}
+
+// placeInfo is what all signals together say about one service.
+type placeInfo struct {
+	signals       []string
+	namespace     string
+	namespaceHits int
+	instrumented  bool
 }
 
 // storedPlaces lists the services that wrote logs or spans.
-func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange) ([]place, error) {
+func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, extra []string) ([]sighting, error) {
 	var by []string
-	for _, f := range append(slices.Clone(sig.services), sig.environment...) {
+	for _, f := range slices.Concat(sig.services, sig.environment, extra) {
 		by = append(by, strconv.Quote(f))
 	}
 	body, err := s.query(ctx, sig.backend, "/select/logsql/query", url.Values{
@@ -45,27 +71,30 @@ func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange) ([]
 	if err != nil {
 		return nil, err
 	}
-	var out []place
+	var out []sighting
 	err = eachLine(body, func(f map[string]string) {
-		if p := (place{firstField(f, sig.services), firstField(f, sig.environment)}); p.service != "" {
-			out = append(out, p)
+		p := place{firstField(f, sig.services), firstField(f, sig.environment)}
+		if p.service == "" {
+			return
 		}
+		hits, _ := strconv.Atoi(f["hits"])
+		out = append(out, sighting{p, firstField(f, s.cfg.Fields.Namespace), hits, f[sdkField] != ""})
 	})
 	return out, err
 }
 
 // metricPlaces lists the services that report request metrics.
-func (s *Server) metricPlaces(ctx context.Context, tr timeRange) ([]place, error) {
+func (s *Server) metricPlaces(ctx context.Context, tr timeRange) ([]sighting, error) {
 	by := append(s.labels(), labelNames(s.cfg.Fields.Environment)...)
 	window := fmt.Sprintf("[%ds]", int(tr.end.Sub(tr.start).Seconds()))
 	res, err := s.promQuery(ctx, "/api/v1/query", url.Values{
 		"query": {fmt.Sprintf("count by (%s) (last_over_time(%s_count%s))", strings.Join(by, ", "), s.cfg.Metrics.DurationHistogram, window)},
 		"time":  {strconv.FormatInt(tr.end.Unix(), 10)},
 	})
-	var out []place
+	var out []sighting
 	for _, smp := range res {
 		if p := s.metricPlace(smp.metric); p.service != "" {
-			out = append(out, p)
+			out = append(out, sighting{place: p})
 		}
 	}
 	return out, err
@@ -77,30 +106,43 @@ func (s *Server) metricPlace(labels map[string]string) place {
 
 // places asks every configured backend for its services, at the same time. If
 // one fails, the others are still returned along with a warning.
-func (s *Server) places(ctx context.Context, tr timeRange) (map[place][]string, []string) {
+func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo, []string) {
 	signals := []string{"metrics", "traces", "logs"}
-	found, errs := make([][]place, 3), make([]error, 3)
+	found, errs := make([][]sighting, 3), make([]error, 3)
 	var wg sync.WaitGroup
 	if s.cfg.Backends.Metrics != "" {
 		wg.Go(func() { found[0], errs[0] = s.metricPlaces(ctx, tr) })
 	}
 	if s.cfg.Backends.Traces != "" {
-		wg.Go(func() { found[1], errs[1] = s.storedPlaces(ctx, s.spanSignal(), tr) })
+		wg.Go(func() { found[1], errs[1] = s.storedPlaces(ctx, s.spanSignal(), tr, nil) })
 	}
 	if s.cfg.Backends.Logs != "" {
-		wg.Go(func() { found[2], errs[2] = s.storedPlaces(ctx, s.logSignal(), tr) })
+		wg.Go(func() {
+			found[2], errs[2] = s.storedPlaces(ctx, s.logSignal(), tr, append(slices.Clone(s.cfg.Fields.Namespace), sdkField))
+		})
 	}
 	wg.Wait()
-	out, warnings := map[place][]string{}, []string{}
+	out, warnings := map[place]*placeInfo{}, []string{}
 	for i, signal := range signals {
 		if errs[i] != nil {
 			log.Printf("listing services from %s: %v", signal, errs[i])
 			warnings = append(warnings, "Could not load services from "+signal+".")
 			continue
 		}
-		for _, p := range found[i] {
-			if !slices.Contains(out[p], signal) {
-				out[p] = append(out[p], signal)
+		for _, f := range found[i] {
+			info := out[f.place]
+			if info == nil {
+				info = &placeInfo{}
+				out[f.place] = info
+			}
+			if !slices.Contains(info.signals, signal) {
+				info.signals = append(info.signals, signal)
+			}
+			if signal != "logs" || f.sdk {
+				info.instrumented = true
+			}
+			if f.namespace != "" && f.hits > info.namespaceHits {
+				info.namespace, info.namespaceHits = f.namespace, f.hits
 			}
 		}
 	}
@@ -154,10 +196,11 @@ func (s *Server) getServices(r *http.Request) (any, error) {
 		warnings = append(warnings, "Could not load request metrics.")
 	}
 	services := []Service{}
-	for p, signals := range places {
+	for p, info := range places {
 		if inEnvironment(p, env) {
 			svc := numbers[p]
-			svc.Name, svc.Environment, svc.Signals = p.service, p.environment, signals
+			svc.Name, svc.Environment, svc.Signals = p.service, p.environment, info.signals
+			svc.Instrumented, svc.Namespace = info.instrumented, info.namespace
 			services = append(services, svc)
 		}
 	}

@@ -75,6 +75,8 @@ code, .mono { font-family: var(--font-mono); font-size: 12px; }
 .services .grow { width: 32%; }
 .services tbody tr { cursor: pointer; }
 .services tbody tr:hover > td { background: var(--hover); }
+.sources .link-column { width: 120px; }
+.fs-tablist + .toolbar { margin-top: var(--space-3); }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(320px, 1.6fr); gap: var(--space-3); }
 .stat { display: flex; flex-direction: column; justify-content: center; gap: 2px; padding: var(--space-3); min-height: 84px; }
 .stat strong { font-size: 18px; line-height: 24px; font-weight: 600; }

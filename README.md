@@ -38,7 +38,10 @@ The demo services log in different ways on purpose:
 ## Features
 
 - **Services:** request rate, error rate and latency per environment, with the
-  releases, operations and dependencies of each service.
+  releases, operations and dependencies of each service. A service is anything
+  that sends traces, request metrics or logs from an OpenTelemetry SDK. Sources
+  that only have collected logs, such as Kubernetes workloads, are listed apart,
+  by namespace, with a link to their logs.
 - **Service map:** calls between services. It needs VictoriaTraces to run with
   the experimental `-servicegraph.enableTask=true` flag, and spans of both kinds,
   client and server.

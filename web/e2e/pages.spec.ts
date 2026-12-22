@@ -17,6 +17,23 @@ test("services list problems first, per environment", async ({ page }) => {
   expect(param(page, "env")).toBe("staging");
 });
 
+test("sources that only send logs are listed apart, by namespace", async ({ page }) => {
+  await page.goto("/#/services");
+  await expect(page.locator(".services tbody tr")).toHaveCount(9);
+  await expect(page.getByRole("tab", { name: /Services/ })).toContainText("5");
+  const tab = page.getByRole("tab", { name: /Only logs/ });
+  await expect(tab).toContainText("2");
+  await tab.click();
+  expect(param(page, "show")).toBe("logs");
+  const rows = page.locator(".sources tbody tr");
+  await expect(rows).toHaveText([/kustomize-controller.*flux-system/, /coredns.*kube-system/]);
+  await page.getByRole("textbox", { name: "Filter sources" }).fill("kube-system");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.getByRole("link", { name: "View logs of coredns" })).toHaveAttribute("href", /#\/logs\?.*service%3Dcoredns/);
+  await page.reload();
+  await expect(page.getByRole("tab", { name: /Only logs/ })).toHaveAttribute("aria-selected", "true");
+});
+
 test("a time selected in a service chart leads to its traces and logs", async ({ page }) => {
   await page.goto("/#/services/payment?env=prod");
   await expect(page.getByText("7% of calls to api.cardpay.example fail")).toBeVisible();

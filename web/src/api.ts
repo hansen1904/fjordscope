@@ -13,6 +13,10 @@ export type Service = {
   errorTrend: (number | null)[] | null;
   p95Trend: (number | null)[] | null;
   signals: string[];
+  /** Sends traces, request metrics or logs from an OpenTelemetry SDK. */
+  instrumented: boolean;
+  /** Where its logs come from, such as a Kubernetes namespace. */
+  namespace: string;
 };
 export type Point = { t: number; v: number };
 export type Metrics = {
