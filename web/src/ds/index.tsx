@@ -431,12 +431,12 @@ export function FilterChip({ field, value, exclude, paused, onRemove, onClick, c
         type="button"
         className="fs-chip-main"
         onClick={onClick}
-        aria-label={`Filter: ${desc}${paused ? ', paused' : ''}`}
+        aria-label={`${exclude ? 'NOT ' : ''}${field}:${value} filter${paused ? ', paused' : ''}`}
         onKeyDown={(e) => {
           if (e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); onRemove(); }
         }}
       >
-        {exclude && <span className="fs-chip-not" aria-hidden="true">NOT</span>}
+        {exclude && <><span className="fs-chip-not" aria-hidden="true">NOT</span>{' '}</>}
         <span className="fs-chip-field" aria-hidden="true">{field}:</span>
         <span className="fs-chip-value" aria-hidden="true">{value}</span>
       </button>

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Listed, facetCounts, matches, parseQuery, splitEnvironment, toggleTerm } from "./serviceQuery.ts";
+import { type Listed, facetCounts, matches, parseQuery, splitEnvironment, splitTyping, suggest, toggleTerm } from "./serviceQuery.ts";
 
 const row = (name: string, environment: string, namespace: string, signals: string[], errorRatio: number | null): Listed => ({ name, environment, namespace, signals, errorRatio });
 const ROWS = [
@@ -50,4 +50,22 @@ test("the environment is kept apart, as the page's environment", () => {
   assert.deepEqual(splitEnvironment("env:prod env:staging"), { env: "staging", rest: "" });
   assert.deepEqual(splitEnvironment("-env:prod kube"), { env: null, rest: "-env:prod kube" });
   assert.deepEqual(splitEnvironment("env:not-set"), { env: "__not_set__", rest: "" });
+});
+
+test("a term becomes a box once it is finished, words and unknown keys stay text", () => {
+  assert.deepEqual(splitTyping("namespace:shop kube oops:x status:err"), { terms: ["namespace:shop"], text: "kube oops:x status:err" });
+  assert.deepEqual(splitTyping("status:errors "), { terms: ["status:errors"], text: "" });
+  assert.deepEqual(splitTyping("kube -env:prod "), { terms: ["-env:prod"], text: "kube " });
+  assert.deepEqual(splitTyping("namespace: "), { terms: [], text: "namespace: " });
+});
+
+test("suggestions complete keys, then values with their counts", () => {
+  const show = (typing: string) => suggest(typing, ROWS, parseQuery("")).map((s) => `${s.text}${s.count === undefined ? "" : ` ${s.count}`}`);
+  assert.deepEqual(show("na"), ["namespace:"]);
+  assert.deepEqual(show("namespace:"), ["namespace:shop 2", "namespace:kube-system 1", "namespace:none 1"]);
+  assert.deepEqual(show("-namespace:ku"), ["-namespace:kube-system 1"]);
+  assert.deepEqual(show("st"), ["status:", "env:staging 1", "namespace:kube-system 1"]);
+  assert.deepEqual(show("kube"), ["namespace:kube-system 1"]);
+  assert.deepEqual(show("oops:"), []);
+  assert.equal(show("").length, 5);
 });

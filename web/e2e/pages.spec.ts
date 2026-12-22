@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { drag, expect, param, test } from "./fake-api";
 
 test("services list problems first, per environment", async ({ page }) => {
@@ -29,7 +30,7 @@ test("sources that only send logs are listed apart, by namespace", async ({ page
   const rows = page.locator(".sources tbody tr");
   await expect(rows).toHaveText([/kustomize-controller.*flux-system/, /coredns.*kube-system/]);
   await expect(page.locator(".sources .dot")).toHaveCount(0);
-  await page.getByRole("textbox", { name: "Search services" }).fill("kube-system");
+  await page.getByRole("combobox", { name: "Search services" }).fill("kube-system");
   await expect(rows).toHaveCount(1);
   await expect(rows.getByRole("link", { name: "View logs of coredns" })).toHaveAttribute("href", /#\/logs\?.*service%3Dcoredns/);
   await page.reload();
@@ -38,39 +39,80 @@ test("sources that only send logs are listed apart, by namespace", async ({ page
 
 test("the filters on the left add key:value terms to the search", async ({ page }) => {
   await page.goto("/#/services");
-  const search = page.getByRole("textbox", { name: "Search services" });
+  const search = page.getByRole("combobox", { name: "Search services" });
   const rows = page.locator(".services tbody tr");
   const filters = page.getByRole("complementary", { name: "Filters" });
+  const box = (shown: string) => page.getByRole("button", { name: `${shown} filter`, exact: true });
   await expect(rows).toHaveCount(9);
   // The search fills the column next to the filters, above the tabs.
-  const [box, list, results, tabs] = await Promise.all([page.locator(".results .search .fs-input"), filters, page.locator(".results"), page.getByRole("tablist")].map((l) => l.boundingBox()));
-  expect(box!.x).toBeGreaterThan(list!.x + list!.width);
-  expect(Math.abs(box!.width - results!.width)).toBeLessThan(2);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(tabs!.y);
-  // The environment is the one chosen for every page.
+  const [bar, list, results, tabs] = await Promise.all([page.locator(".results .search .fs-input"), filters, page.locator(".results"), page.getByRole("tablist")].map((l) => l.boundingBox()));
+  expect(bar!.x).toBeGreaterThan(list!.x + list!.width);
+  expect(Math.abs(bar!.width - results!.width)).toBeLessThan(2);
+  expect(bar!.y + bar!.height).toBeLessThanOrEqual(tabs!.y);
+
+  // A click on a value adds its term as a box. The environment is the one chosen for every page.
   await filters.getByRole("checkbox", { name: /^staging/ }).click();
-  await expect(search).toHaveValue("env:staging");
+  await expect(box("env:staging")).toBeVisible();
+  await expect(search).toHaveValue("");
   expect(param(page, "env")).toBe("staging");
   await expect(page.getByRole("combobox", { name: /environment/i })).toContainText("staging");
   await expect(rows).toHaveCount(4);
   await filters.getByRole("checkbox", { name: /^prod/ }).click();
-  await expect(search).toHaveValue("env:prod");
+  await expect(box("env:prod")).toBeVisible();
   await filters.getByRole("checkbox", { name: /Many errors/ }).click();
-  await expect(search).toHaveValue("env:prod status:errors");
   await expect(rows).toHaveText([/payment/]);
-  await search.fill("env:staging status:errors");
-  await expect(rows).toHaveCount(0);
-  await expect(page.getByText("No service matches the search.")).toBeVisible();
-  await search.fill("env:prod status:no-metrics");
+  await page.getByRole("button", { name: "Remove filter: status is errors" }).click();
+  await expect(rows).toHaveCount(5);
+
+  // Typing suggests keys, then values with their counts.
+  await search.pressSequentially("sta");
+  await expect(page.getByRole("option").first()).toContainText("status:");
+  await search.press("ArrowDown");
+  await search.press("Enter");
+  await expect(search).toHaveValue("status:");
+  await expect(page.getByRole("option", { name: /no-metrics/ })).toContainText("1");
+  await search.press("ArrowDown");
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(violations.map((v) => `${colorScheme} ${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(" | ")}`)).toEqual([]);
+  }
+  await page.getByRole("option", { name: /no-metrics/ }).click();
+  await expect(box("status:no-metrics")).toBeVisible();
+  await expect(search).toHaveValue("");
   await expect(rows).toHaveText([/notifications/]);
   await expect(page.getByRole("tab", { name: /Only logs/ })).toContainText("2");
-  await filters.getByRole("checkbox", { name: /No request metrics/ }).click();
-  await expect(search).toHaveValue("env:prod");
-  await page.reload();
-  await expect(search).toHaveValue("env:prod");
-  await search.fill("oops:x");
+
+  // A typo is marked, and Backspace brings the last box back to be fixed.
+  await search.pressSequentially("status:eror ");
+  await expect(page.locator(".fs-chip.is-unknown")).toHaveCount(1);
+  await box("status:eror").click();
+  await expect(box("NOT status:eror")).toBeVisible();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(violations.map((v) => `${colorScheme} ${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(" | ")}`)).toEqual([]);
+  }
+  await search.press("Backspace");
+  await expect(search).toHaveValue("-status:eror");
+  await search.fill("");
+  await search.pressSequentially("oops:x ");
   await expect(page.getByText("Unknown key oops.")).toBeVisible();
-  await expect(rows).toHaveCount(9);
+  await expect(search).toHaveValue("oops:x ");
+
+  await page.reload();
+  await expect(box("env:prod")).toBeVisible();
+  await expect(box("status:no-metrics")).toBeVisible();
+
+  // Fast typing keeps every box.
+  await search.fill("");
+  await search.pressSequentially("namespace:po");
+  await search.press("Escape");
+  await search.press("Enter");
+  await search.pressSequentially("signal:logs ");
+  await expect(box("namespace:po")).toBeVisible();
+  await expect(box("signal:logs")).toBeVisible();
+  await expect(box("status:no-metrics")).toBeVisible();
 });
 
 test("a time selected in a service chart leads to its traces and logs", async ({ page }) => {

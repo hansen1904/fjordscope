@@ -1,10 +1,10 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Service, useApi } from "./api";
-import { Button, type FilterGroup, FilterList, icons, Input, Select, Sparkline, Tab, TabList, TabPanel, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs } from "./ds";
+import { Button, FilterChip, type FilterGroup, FilterList, icons, Select, Sparkline, Tab, TabList, TabPanel, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs } from "./ds";
 import { percent, rate, seconds } from "./format";
 import { useNames } from "./names";
-import { href, setParams, useRoute } from "./route";
-import { facetCounts, joinEnvironment, type Key, KEYS, matches, parseQuery, splitEnvironment, toggleTerm } from "./serviceQuery";
+import { currentParams, href, setParams, useRoute } from "./route";
+import { facetCounts, joinEnvironment, type Key, KEYS, matches, parseQuery, splitEnvironment, splitTyping, suggest, termOf, toggleTerm, valuesOf } from "./serviceQuery";
 import { Setup } from "./Setup";
 import { useTime } from "./time";
 import { BAD, ErrorRate, icon, Notice, Page, ServiceName } from "./ui";
@@ -124,7 +124,7 @@ export function ServiceList() {
           }}
         />
         <div className="results">
-          <ServiceSearch env={time.env} rest={rest} />
+          <ServiceSearch env={time.env} rest={rest} rows={kind(tab)} known={all} />
           {query.unknown.length > 0 && (
             <Notice tone="info">
               Unknown {query.unknown.length === 1 ? "key" : "keys"} {query.unknown.join(", ")}. Search by {KEYS.join(", ")}, or type words to find names.
@@ -255,35 +255,159 @@ function LogSources({ rows, clear, loaded }: { rows: Service[]; clear: ReactNode
   );
 }
 
+/** The values that always exist, whether or not any row has them now. */
+const FIXED: Partial<Record<Key, string[]>> = { status: ["errors", "ok", "no-metrics"], signal: ["metrics", "traces", "logs"] };
+const KEY_HINTS: Record<Key, string> = {
+  env: "environment, for every page",
+  namespace: "where it runs",
+  status: "errors, ok or no-metrics",
+  signal: "metrics, traces or logs",
+  service: "exact name",
+};
+
 /**
- * The search box. It shows the environment as an env: term, though the
- * environment lives in its own place in the URL, shared by every page.
+ * The search box. Finished terms show as boxes, so a typo shows at once:
+ * a term with an unknown value is marked. The environment shows as an env:
+ * box, though it lives in its own place in the URL, shared by every page.
  */
-function ServiceSearch({ env, rest }: { env: string; rest: string }) {
-  const [draft, setDraft] = useState(joinEnvironment(env, rest));
-  // Follow changes made elsewhere, such as a click on a filter, but not while
-  // the text already says the same, so typing is never undone.
+function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; rows: Service[]; known: Service[] }) {
+  const [text, setText] = useState(() => (rest.split(" ").filter((t) => t && !termOf(t)).join(" ")));
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const input = useRef<HTMLInputElement>(null);
+  const tokens = (t: string) => t.split(/\s+/).filter(Boolean);
+  const typed = tokens(text);
+  const boxes = tokens(joinEnvironment(env, rest)).filter((t) => termOf(t) && !typed.includes(t));
+  const typing = /\s$/.test(text) ? "" : (typed.at(-1) ?? "");
+  const suggestions = open ? suggest(typing, rows, parseQuery(joinEnvironment(env, rest))) : [];
+  const listId = "service-suggestions";
+
+  // Follow changes made elsewhere, such as a click on a filter, but keep what
+  // is being typed while the URL still has it.
   useEffect(() => {
-    setDraft((d) => {
-      const typed = splitEnvironment(d);
-      return (typed.env ?? "") === env && typed.rest === rest ? d : joinEnvironment(env, rest);
+    setText((t) => {
+      const last = /\s$/.test(t) ? null : t.split(/\s+/).at(-1);
+      const kept = t.split(/\s+/).filter(Boolean).every((x) => rest.split(" ").includes(x) || x === last || termOf(x)?.key === "env");
+      return kept ? t : rest.split(" ").filter((x) => x && !termOf(x)).join(" ");
     });
-  }, [env, rest]);
+  }, [rest]);
+
+  /** The URL as it is now, with the boxes it holds beside what is typed. */
+  const now = () => {
+    const p = currentParams();
+    const [e, r] = [p.get("env") ?? "", p.get("q") ?? ""];
+    return { env: e, rest: tokens(r), boxes: tokens(joinEnvironment(e, r)).filter((t) => termOf(t) && !typed.includes(t)) };
+  };
+  /** Puts the boxes and the text into the URL. A finished env: term sets the environment. */
+  const apply = (next: string, finished: string[] = []) => {
+    const all = [...now().boxes.filter((b) => termOf(b)?.key !== "env" || termOf(b)?.exclude), ...finished];
+    const envTerm = finished.map(termOf).filter((t) => t?.key === "env" && !t.exclude).at(-1);
+    // A word filters as it is typed. A term waits until it is finished.
+    const unfinished = /\s$/.test(next) ? "" : (tokens(next).at(-1) ?? "");
+    const live = tokens(next).filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude) && !(t === unfinished && t.includes(":")));
+    const q = [...new Set([...all.filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude)), ...live])].join(" ");
+    setText(next);
+    setParams({ q: q || null, ...(envTerm ? { env: splitEnvironment(`env:${envTerm.value}`).env } : {}) }, true);
+  };
+  const change = (value: string) => {
+    const done = splitTyping(value);
+    apply(done.text, done.terms);
+    setActive(-1);
+    setOpen(true);
+  };
+  const remove = (box: string) => {
+    if (box === joinEnvironment(now().env, "")) setParams({ env: null });
+    else setParams({ q: now().rest.filter((t) => t !== box).join(" ") || null });
+    input.current?.focus();
+  };
+  const flip = (box: string) => {
+    const t = termOf(box)!;
+    const flipped = `${t.exclude ? "" : "-"}${t.key}:${t.value}`;
+    if (t.key === "env" && !t.exclude) setParams({ env: null, q: [...now().rest, flipped].join(" ") });
+    else setParams({ q: now().rest.map((x) => (x === box ? flipped : x)).join(" ") || null });
+  };
+  const accept = (s: { text: string; value?: string }) => {
+    const before = typing ? text.slice(0, text.length - typing.length) : text;
+    change(before + s.text + (s.value === undefined ? "" : " "));
+    input.current?.focus();
+  };
+  const knows = (box: string) => {
+    const t = termOf(box)!;
+    return FIXED[t.key]?.includes(t.value) ?? known.some((r) => valuesOf(r, t.key).includes(t.value));
+  };
   return (
     <div className="search service-search">
-      <Input
-        mono
-        wrapperClassName="grow"
-        icon={icon(icons.Search)}
-        aria-label="Search services"
-        placeholder="Search names, or filter: env:production namespace:portfolio status:errors -signal:logs"
-        value={draft}
-        onChange={(e) => {
-          setDraft(e.target.value);
-          const typed = splitEnvironment(e.target.value);
-          setParams({ env: typed.env, q: typed.rest || null }, true);
-        }}
-      />
+      <div className="fs-input is-mono service-search-box" onClick={() => input.current?.focus()}>
+        <span className="fs-input-icon">{icon(icons.Search)}</span>
+        {boxes.map((b) => {
+          const t = termOf(b)!;
+          const ok = knows(b);
+          return (
+            <span key={b} title={ok ? undefined : `No source in this time range has ${t.key} ${t.value}`}>
+              <FilterChip className={ok ? "is-term" : "is-term is-unknown"} field={t.key} value={t.value} exclude={t.exclude} onRemove={() => remove(b)} onClick={() => flip(b)} />
+            </span>
+          );
+        })}
+        <input
+          ref={input}
+          role="combobox"
+          aria-label="Search services"
+          aria-expanded={suggestions.length > 0}
+          aria-controls={suggestions.length ? listId : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={active >= 0 && suggestions[active] ? `${listId}-${active}` : undefined}
+          placeholder={boxes.length ? "" : "Search names, or filter: env:production namespace:portfolio status:errors"}
+          value={text}
+          onChange={(e) => change(e.target.value)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            const pick = suggestions[active];
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setOpen(true);
+              const n = suggestions.length;
+              if (n) setActive((a) => (e.key === "ArrowDown" ? (a + 1) % n : (a - 1 + n) % n));
+            } else if ((e.key === "Enter" || e.key === "Tab") && pick) {
+              e.preventDefault();
+              accept(pick);
+            } else if (e.key === "Enter") {
+              change(text + " ");
+            } else if (e.key === "Escape") {
+              if (open) setOpen(false);
+              else input.current?.blur();
+            } else if (e.key === "Backspace" && !text && boxes.length) {
+              e.preventDefault();
+              const last = now().boxes.at(-1)!;
+              if (last === joinEnvironment(now().env, "")) setParams({ env: null });
+              setText(last);
+            }
+          }}
+        />
+      </div>
+      {suggestions.length > 0 && (
+        <ul role="listbox" id={listId} aria-label="Suggestions" className="fs-menu service-suggest">
+          {suggestions.map((s, i) => (
+            <li
+              key={s.text}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              className="fs-menu-item is-mono"
+              data-highlighted={i === active ? "" : undefined}
+              onMouseMove={() => i !== active && setActive(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => accept(s)}
+            >
+              <span>
+                <span className="muted">{s.text.slice(0, s.text.indexOf(":") + 1)}</span>
+                {s.value}
+              </span>
+              <span className="fs-menu-hint">{s.value === undefined ? KEY_HINTS[s.key] : s.count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

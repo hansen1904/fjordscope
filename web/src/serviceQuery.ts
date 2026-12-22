@@ -95,3 +95,41 @@ export function splitEnvironment(text: string): { env: string | null; rest: stri
 
 /** The search as the page shows it: the environment first, then the rest. */
 export const joinEnvironment = (env: string, rest: string) => [env && `env:${env === ENV_NOT_SET ? NOT_SET : env}`, rest].filter(Boolean).join(" ");
+
+/** The term a token stands for, when its key is known and it has a value. */
+export function termOf(token: string): Term | null {
+  const m = TERM.exec(token);
+  return m && isKey(m[2]!) ? { key: m[2], value: m[3]!, exclude: m[1] === "-" } : null;
+}
+
+/**
+ * Takes the finished terms out of what is typed, so they can be shown as
+ * boxes. A term is finished once a space follows it. The rest stays text.
+ */
+export function splitTyping(text: string): { terms: string[]; text: string } {
+  const tokens = text.split(/\s+/).filter(Boolean);
+  const done = /\s$/.test(text) ? tokens : tokens.slice(0, -1);
+  const typing = /\s$/.test(text) ? "" : (tokens.at(-1) ?? "");
+  const terms = done.filter((t) => termOf(t));
+  const keep = done.filter((t) => !termOf(t));
+  return { terms, text: keep.join(" ") + (keep.length && (typing || /\s$/.test(text)) ? " " : "") + typing };
+}
+
+export type Suggestion = { text: string; key: Key; value?: string; count?: number };
+
+/** What the word being typed could become: a key, or a value with how many rows have it. */
+export function suggest(typing: string, rows: Listed[], q: Query, limit = 8): Suggestion[] {
+  const not = typing.startsWith("-") ? "-" : "";
+  const word = typing.slice(not.length).toLowerCase();
+  const values = (key: Key, part: string) =>
+    facetCounts(rows, q, key)
+      .filter((v) => v.value.toLowerCase().includes(part))
+      .map((v) => ({ text: `${not}${key}:${v.value}`, key, value: v.value, count: v.count }));
+  const colon = word.indexOf(":");
+  if (colon >= 0) {
+    const key = word.slice(0, colon);
+    return isKey(key) ? values(key, word.slice(colon + 1)).slice(0, limit) : [];
+  }
+  const keys = KEYS.filter((k) => k.startsWith(word)).map((key) => ({ text: `${not}${key}:`, key }));
+  return [...keys, ...(word ? KEYS.flatMap((k) => values(k, word)) : [])].slice(0, limit);
+}

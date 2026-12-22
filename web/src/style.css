@@ -118,7 +118,15 @@ code, .mono { font-family: var(--font-mono); font-size: 12px; }
 
 /* Explorers */
 .explorer { display: flex; flex-direction: column; gap: var(--space-2); height: 100%; padding: var(--space-3) var(--space-6) var(--space-6); }
-.search form, .service-search { display: flex; gap: var(--space-2); }
+.search form { display: flex; gap: var(--space-2); }
+.service-search { position: relative; display: flex; }
+.service-search-box { flex: 1; flex-wrap: wrap; height: auto; min-height: var(--control-md); padding-block: 3px; cursor: text; }
+.service-search-box input { min-width: 160px; height: 24px; }
+.service-search-box .fs-chip.is-term { border-color: transparent; background: var(--selected); }
+.service-search-box .fs-chip.is-term .fs-chip-remove { border-left-color: var(--surface); }
+.service-search-box .fs-chip.is-unknown { background: var(--status-warn-bg); color: var(--status-warn); }
+.service-suggest { position: absolute; top: calc(100% + 4px); left: 0; min-width: 320px; margin: 0; list-style: none; }
+.service-suggest .fs-menu-item { padding-left: var(--space-2); }
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: var(--space-2); }
 .search .add-filter { align-items: center; gap: var(--space-1); }
 .explorer-body { flex: 1; min-height: 0; display: flex; gap: var(--space-4); }

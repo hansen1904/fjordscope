@@ -44,6 +44,8 @@ The demo services log in different ways on purpose:
   by namespace, with a link to their logs.
   Filter by clicking values on the left, or type terms such as
   `env:production namespace:portfolio status:errors -signal:logs`.
+  The search suggests keys and values as you type, and shows each finished
+  term as a box. A box whose value no source has is marked.
 - **Service map:** calls between services. It needs VictoriaTraces to run with
   the experimental `-servicegraph.enableTask=true` flag, and spans of both kinds,
   client and server.
