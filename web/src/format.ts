@@ -1,3 +1,5 @@
+import { displayZone } from "./ds/zone.ts";
+
 export function duration(us: number): string {
   if (us === 0) return "0";
   if (us < 1000) return `${Math.round(us)} µs`;
@@ -16,11 +18,12 @@ export function clock(d: Date, ms = false): string {
     minute: "2-digit",
     second: "2-digit",
     hour12: false,
+    timeZone: displayZone(),
     ...(ms ? { fractionalSecondDigits: 3 } : {}),
   });
 }
 export const dateTime = (d: Date, ms = false) =>
-  `${d.toLocaleDateString([], { day: "numeric", month: "short" })} ${clock(d, ms)}`;
+  `${d.toLocaleDateString([], { day: "numeric", month: "short", timeZone: displayZone() })} ${clock(d, ms)}`;
 export const count = (n: number) =>
   n < 10_000 ? n.toLocaleString("en") : new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 

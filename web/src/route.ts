@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 export type Route = { path: string[]; params: URLSearchParams };
 
 /** Parameters that follow the user from page to page. */
-const GLOBAL = ["env", "range", "from", "to", "live"];
+const GLOBAL = ["env", "range", "from", "to", "live", "tz"];
 
 const subscribe = (fn: () => void) => {
   addEventListener("hashchange", fn);

@@ -6,6 +6,7 @@ import * as TabsPrimitive from '@radix-ui/react-tabs';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import * as SelectPrimitive from '@radix-ui/react-select';
+import { dayMonth, hhmm, hhmmss, sameDay, sameYear } from './zone';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import {
   Search, X, CircleX, TriangleAlert, Info, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Check, Plus, Copy, Link2,
@@ -246,13 +247,7 @@ export function parseTimeRange(input: string): TimeRangeValue | null {
   return { text: amount + unit, amount, unit, label: 'Last ' + amount + ' ' + RANGE_NAMES[unit][amount === 1 ? 0 : 1], start };
 }
 
-const fromText = (t: number, now: number) => {
-  const d = new Date(t), n = new Date(now);
-  const time = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
-  if (d.toDateString() === n.toDateString()) return time;
-  const date = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(d.getFullYear() !== n.getFullYear() ? { year: 'numeric' } : {}) });
-  return date + ', ' + time;
-};
+const fromText = (t: number, now: number) => (sameDay(t, now) ? hhmm(t) : dayMonth(t, !sameYear(t, now)) + ', ' + hhmm(t));
 
 export interface TimeRangeProps extends Preview {
   /** The current range as text, e.g. "15m", "5h", "1mon". */
@@ -279,13 +274,15 @@ export interface TimeRangeProps extends Preview {
   /** Default "Time range". */
   'aria-label'?: string;
   className?: string;
+  /** Shown at the bottom of the open box, below the presets, e.g. a time zone switch. */
+  footer?: React.ReactNode;
 }
 
 const DEFAULT_PRESETS = ['5m', '15m', '1h', '4h', '24h', '7d', '1mon'];
 
 export function TimeRange({
   value, onValueChange, presets = DEFAULT_PRESETS, customLabel, max, disabled, size = 'md', width = 200, open, defaultOpen,
-  onOpenChange, defaultDraft = '', now, 'aria-label': ariaLabel = 'Time range', className, 'data-preview': preview,
+  onOpenChange, defaultDraft = '', now, 'aria-label': ariaLabel = 'Time range', className, footer, 'data-preview': preview,
 }: TimeRangeProps) {
   const ref = React.useRef<HTMLDivElement>(null);
   const container = useThemeContainer(ref);
@@ -398,6 +395,7 @@ export function TimeRange({
                 );
               })}
             </ul>
+            {footer && <><div className="fs-menu-sep" /><div className="fs-range-foot">{footer}</div></>}
           </PopoverPrimitive.Content>
         </PopoverPrimitive.Portal>
       </PopoverPrimitive.Root>
@@ -747,10 +745,6 @@ export interface LineChartProps {
   'aria-label'?: string;
 }
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
-const hhmm = (t: number) => { const d = new Date(t); return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); };
-const dayMonth = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-const hhmmss = (t: number) => { const d = new Date(t); return hhmm(t) + ':' + pad2(d.getSeconds()); };
 const compact = (v: number) => {
   const a = Math.abs(v);
   if (a >= 1e6) return +(v / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M';
@@ -1736,3 +1730,5 @@ export function Sparkline({ values = [], tone = 'neutral', width = 72, height = 
     </svg>
   );
 }
+
+export { displayZone, setDisplayZone, zoneLabel, sameDay } from './zone';

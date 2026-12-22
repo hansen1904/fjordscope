@@ -58,6 +58,8 @@ The demo services log in different ways on purpose:
 - **Trace view:** flame graph and waterfall, where an error started, time per
   service, span events and links, and the logs of each span.
 - **Light and dark theme**, following the system unless you choose one.
+- **Local time or UTC**, chosen in the time range menu. Every time follows it,
+  charts included, and shared links keep it.
 - **Shareable links:** environment, time range, filters and search are all in the URL.
 
 The search box takes plain words or [LogsQL](https://docs.victoriametrics.com/victorialogs/logsql/).

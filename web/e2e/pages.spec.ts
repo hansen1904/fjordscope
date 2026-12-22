@@ -162,6 +162,35 @@ test("the setup page shows the state of each database", async ({ page }) => {
   await expect.poll(() => param(page, "range")).toBe("7d");
 });
 
+test("times can be shown in UTC, on every page", async ({ page }) => {
+  // The tests run in Copenhagen, one hour ahead of UTC in December.
+  await page.goto("/#/logs?range=30m");
+  const label = page.locator(".time-text");
+  await expect(label).toHaveText(/CET$/);
+  const firstTime = page.locator(".list tbody tr").first().locator("td").first();
+  const local = await firstTime.innerText();
+  await page.getByRole("button", { name: "Time range" }).click();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(violations.map((v) => `${colorScheme} ${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(" | ")}`)).toEqual([]);
+  }
+  await page.getByRole("radio", { name: "UTC" }).click();
+  await expect(label).toHaveText(/UTC$/);
+  expect(param(page, "tz")).toBe("utc");
+  const utc = await page.locator(".list tbody tr").first().locator("td").first().innerText();
+  expect(Number(local.slice(0, 2)) - Number(utc.slice(0, 2))).toBe(1);
+  // It follows to other pages, and is remembered without the URL.
+  await page.getByRole("navigation", { name: "Main" }).getByTitle("Services").click();
+  expect(param(page, "tz")).toBe("utc");
+  await page.goto("/#/services");
+  await expect(label).toHaveText(/UTC$/);
+  await page.getByRole("button", { name: "Time range" }).click();
+  await page.getByRole("radio", { name: /Local/ }).click();
+  await expect(label).toHaveText(/CET$/);
+  expect(param(page, "tz")).toBe("");
+});
+
 test("the chosen theme is kept", async ({ page }) => {
   await page.goto("/#/services");
   await page.getByRole("button", { name: "System theme" }).click();

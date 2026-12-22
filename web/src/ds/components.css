@@ -78,6 +78,7 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-range-head .fs-input { width: 100%; }
 .fs-range-msg b { font-weight: 600; color: var(--text); }
 .fs-range-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.fs-range-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-1) var(--space-2); color: var(--text-muted); font-size: 12px; }
 .fs-range-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fs-menu-hint.is-mono { font-family: var(--font-mono); }
 
