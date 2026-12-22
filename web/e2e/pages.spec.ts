@@ -42,6 +42,11 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   const rows = page.locator(".services tbody tr");
   const filters = page.getByRole("complementary", { name: "Filters" });
   await expect(rows).toHaveCount(9);
+  // The search fills the column next to the filters, above the tabs.
+  const [box, list, results, tabs] = await Promise.all([page.locator(".results .search .fs-input"), filters, page.locator(".results"), page.getByRole("tablist")].map((l) => l.boundingBox()));
+  expect(box!.x).toBeGreaterThan(list!.x + list!.width);
+  expect(Math.abs(box!.width - results!.width)).toBeLessThan(2);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(tabs!.y);
   // The environment is the one chosen for every page.
   await filters.getByRole("checkbox", { name: /^staging/ }).click();
   await expect(search).toHaveValue("env:staging");

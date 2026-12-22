@@ -113,12 +113,6 @@ export function ServiceList() {
     <Page env title="Services">
       {error && <Notice tone="error">{error}</Notice>}
       {data?.warnings.map((w) => <Notice key={w}>{w}</Notice>)}
-      <ServiceSearch env={time.env} rest={rest} />
-      {query.unknown.length > 0 && (
-        <Notice tone="info">
-          Unknown {query.unknown.length === 1 ? "key" : "keys"} {query.unknown.join(", ")}. Search by {KEYS.join(", ")}, or type words to find names.
-        </Notice>
-      )}
       <div className="explorer-body">
         <FilterList
           groups={groups}
@@ -130,6 +124,12 @@ export function ServiceList() {
           }}
         />
         <div className="results">
+          <ServiceSearch env={time.env} rest={rest} />
+          {query.unknown.length > 0 && (
+            <Notice tone="info">
+              Unknown {query.unknown.length === 1 ? "key" : "keys"} {query.unknown.join(", ")}. Search by {KEYS.join(", ")}, or type words to find names.
+            </Notice>
+          )}
           <Tabs value={tab} onValueChange={(v) => setParams({ show: v === "logs" ? "logs" : null })}>
             <TabList aria-label="What to list">
               <Tab value="services" count={data ? distinct(found("services")) : undefined}>
@@ -270,7 +270,7 @@ function ServiceSearch({ env, rest }: { env: string; rest: string }) {
     });
   }, [env, rest]);
   return (
-    <div className="search">
+    <div className="search service-search">
       <Input
         mono
         wrapperClassName="grow"
