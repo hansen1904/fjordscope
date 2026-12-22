@@ -34,7 +34,8 @@ type Service struct {
 	// metrics or logs from an OpenTelemetry SDK. Otherwise only its logs are
 	// collected, as from any Kubernetes workload.
 	Instrumented bool `json:"instrumented"`
-	// Namespace is where its logs come from most, when the logs say so.
+	// Namespace is where most of its data comes from, such as a Kubernetes
+	// namespace, when the data says so.
 	Namespace string `json:"namespace"`
 }
 
@@ -58,9 +59,14 @@ type placeInfo struct {
 	instrumented  bool
 }
 
-// storedPlaces lists the services that wrote logs or spans.
-func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, extra []string) ([]sighting, error) {
+// storedPlaces lists the services that wrote logs or spans, with the fields
+// that hold their namespace. For logs it also asks which came from an SDK.
+func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, namespace []string) ([]sighting, error) {
 	var by []string
+	extra := slices.Clone(namespace)
+	if sig.name == "logs" {
+		extra = append(extra, sdkField)
+	}
 	for _, f := range slices.Concat(sig.services, sig.environment, extra) {
 		by = append(by, strconv.Quote(f))
 	}
@@ -78,14 +84,14 @@ func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, ext
 			return
 		}
 		hits, _ := strconv.Atoi(f["hits"])
-		out = append(out, sighting{p, firstField(f, s.cfg.Fields.Namespace), hits, f[sdkField] != ""})
+		out = append(out, sighting{p, firstField(f, namespace), hits, f[sdkField] != ""})
 	})
 	return out, err
 }
 
 // metricPlaces lists the services that report request metrics.
 func (s *Server) metricPlaces(ctx context.Context, tr timeRange) ([]sighting, error) {
-	by := append(s.labels(), labelNames(s.cfg.Fields.Environment)...)
+	by := slices.Concat(s.labels(), labelNames(s.cfg.Fields.Environment), labelNames(s.cfg.Fields.Namespace))
 	window := fmt.Sprintf("[%ds]", int(tr.end.Sub(tr.start).Seconds()))
 	res, err := s.promQuery(ctx, "/api/v1/query", url.Values{
 		"query": {fmt.Sprintf("count by (%s) (last_over_time(%s_count%s))", strings.Join(by, ", "), s.cfg.Metrics.DurationHistogram, window)},
@@ -94,7 +100,7 @@ func (s *Server) metricPlaces(ctx context.Context, tr timeRange) ([]sighting, er
 	var out []sighting
 	for _, smp := range res {
 		if p := s.metricPlace(smp.metric); p.service != "" {
-			out = append(out, sighting{place: p})
+			out = append(out, sighting{place: p, namespace: firstField(smp.metric, labelNames(s.cfg.Fields.Namespace)), hits: 1})
 		}
 	}
 	return out, err
@@ -114,11 +120,13 @@ func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo
 		wg.Go(func() { found[0], errs[0] = s.metricPlaces(ctx, tr) })
 	}
 	if s.cfg.Backends.Traces != "" {
-		wg.Go(func() { found[1], errs[1] = s.storedPlaces(ctx, s.spanSignal(), tr, nil) })
+		wg.Go(func() {
+			found[1], errs[1] = s.storedPlaces(ctx, s.spanSignal(), tr, resourceFields(s.cfg.Fields.Namespace))
+		})
 	}
 	if s.cfg.Backends.Logs != "" {
 		wg.Go(func() {
-			found[2], errs[2] = s.storedPlaces(ctx, s.logSignal(), tr, append(slices.Clone(s.cfg.Fields.Namespace), sdkField))
+			found[2], errs[2] = s.storedPlaces(ctx, s.logSignal(), tr, s.cfg.Fields.Namespace)
 		})
 	}
 	wg.Wait()

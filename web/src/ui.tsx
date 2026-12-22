@@ -1,12 +1,11 @@
 import { type AnchorHTMLAttributes, type ReactNode, useEffect, useState } from "react";
 import { Button, EnvironmentSelect, ENV_NOT_SET, icons, StatusBadge } from "./ds";
-import { percent } from "./format";
+import { BAD, percent } from "./format";
 import { slotColor, useNames, useSlot } from "./names";
 import { href, setParams } from "./route";
 import { span, TimeControls, useTime } from "./time";
 
-/** Above this share of failed requests, a number is shown as a problem. */
-export const BAD = 0.05;
+export { BAD };
 
 export const icon = (Icon: (typeof icons)[keyof typeof icons], size = 14) => <Icon size={size} strokeWidth={1.75} aria-hidden="true" />;
 

@@ -29,11 +29,43 @@ test("sources that only send logs are listed apart, by namespace", async ({ page
   const rows = page.locator(".sources tbody tr");
   await expect(rows).toHaveText([/kustomize-controller.*flux-system/, /coredns.*kube-system/]);
   await expect(page.locator(".sources .dot")).toHaveCount(0);
-  await page.getByRole("textbox", { name: "Filter sources" }).fill("kube-system");
+  await page.getByRole("textbox", { name: "Search services" }).fill("kube-system");
   await expect(rows).toHaveCount(1);
   await expect(rows.getByRole("link", { name: "View logs of coredns" })).toHaveAttribute("href", /#\/logs\?.*service%3Dcoredns/);
   await page.reload();
   await expect(page.getByRole("tab", { name: /Only logs/ })).toHaveAttribute("aria-selected", "true");
+});
+
+test("the filters on the left add key:value terms to the search", async ({ page }) => {
+  await page.goto("/#/services");
+  const search = page.getByRole("textbox", { name: "Search services" });
+  const rows = page.locator(".services tbody tr");
+  const filters = page.getByRole("complementary", { name: "Filters" });
+  await expect(rows).toHaveCount(9);
+  // The environment is the one chosen for every page.
+  await filters.getByRole("checkbox", { name: /^staging/ }).click();
+  await expect(search).toHaveValue("env:staging");
+  expect(param(page, "env")).toBe("staging");
+  await expect(page.getByRole("combobox", { name: /environment/i })).toContainText("staging");
+  await expect(rows).toHaveCount(4);
+  await filters.getByRole("checkbox", { name: /^prod/ }).click();
+  await expect(search).toHaveValue("env:prod");
+  await filters.getByRole("checkbox", { name: /Many errors/ }).click();
+  await expect(search).toHaveValue("env:prod status:errors");
+  await expect(rows).toHaveText([/payment/]);
+  await search.fill("env:staging status:errors");
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByText("No service matches the search.")).toBeVisible();
+  await search.fill("env:prod status:no-metrics");
+  await expect(rows).toHaveText([/notifications/]);
+  await expect(page.getByRole("tab", { name: /Only logs/ })).toContainText("2");
+  await filters.getByRole("checkbox", { name: /No request metrics/ }).click();
+  await expect(search).toHaveValue("env:prod");
+  await page.reload();
+  await expect(search).toHaveValue("env:prod");
+  await search.fill("oops:x");
+  await expect(page.getByText("Unknown key oops.")).toBeVisible();
+  await expect(rows).toHaveCount(9);
 });
 
 test("a time selected in a service chart leads to its traces and logs", async ({ page }) => {

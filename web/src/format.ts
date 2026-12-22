@@ -39,3 +39,6 @@ export function bytes(v: number): string {
   }
   return `${number(v)} ${units[i]}`;
 }
+
+/** Above this share of failed requests, a number is shown as a problem. */
+export const BAD = 0.05;

@@ -42,6 +42,8 @@ The demo services log in different ways on purpose:
   that sends traces, request metrics or logs from an OpenTelemetry SDK. Sources
   that only have collected logs, such as Kubernetes workloads, are listed apart,
   by namespace, with a link to their logs.
+  Filter by clicking values on the left, or type terms such as
+  `env:production namespace:portfolio status:errors -signal:logs`.
 - **Service map:** calls between services. It needs VictoriaTraces to run with
   the experimental `-servicegraph.enableTask=true` flag, and spans of both kinds,
   client and server.
