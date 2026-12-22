@@ -20,6 +20,7 @@ test("services list problems first, per environment", async ({ page }) => {
 test("sources that only send logs are listed apart, by namespace", async ({ page }) => {
   await page.goto("/#/services");
   await expect(page.locator(".services tbody tr")).toHaveCount(9);
+  await expect(page.locator(".services .dot")).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /Services/ })).toContainText("5");
   const tab = page.getByRole("tab", { name: /Only logs/ });
   await expect(tab).toContainText("2");
@@ -27,6 +28,7 @@ test("sources that only send logs are listed apart, by namespace", async ({ page
   expect(param(page, "show")).toBe("logs");
   const rows = page.locator(".sources tbody tr");
   await expect(rows).toHaveText([/kustomize-controller.*flux-system/, /coredns.*kube-system/]);
+  await expect(page.locator(".sources .dot")).toHaveCount(0);
   await page.getByRole("textbox", { name: "Filter sources" }).fill("kube-system");
   await expect(rows).toHaveCount(1);
   await expect(rows.getByRole("link", { name: "View logs of coredns" })).toHaveAttribute("href", /#\/logs\?.*service%3Dcoredns/);
@@ -50,6 +52,8 @@ test("the service map leads to a service", async ({ page }) => {
   await page.goto("/#/map");
   const map = page.locator(".map");
   await expect(map.locator("a")).toHaveCount(4);
+  // Colours go to instrumented services only. Counting coredns and kustomize-controller, payment would be grey.
+  await expect(map.locator("a", { hasText: "payment" }).locator(".edge-color")).toHaveAttribute("style", /--chart-5\)/);
   await map.locator("a", { hasText: "payment" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("payment");
 });
@@ -70,7 +74,7 @@ test("the metrics builder limits its query to the environment", async ({ page })
 });
 
 test("the setup page shows the state of each database", async ({ page }) => {
-  await page.route("**/api/names*", (r) => r.fulfill({ json: { services: [], environments: [], notSet: false, warnings: [] } }));
+  await page.route("**/api/names*", (r) => r.fulfill({ json: { services: [], instrumented: [], environments: [], notSet: false, warnings: [] } }));
   await page.route("**/api/services?*", (r) => r.fulfill({ json: { services: [], warnings: [] } }));
   await page.goto("/#/services");
   await expect(page.getByText("Waiting for the first data")).toBeVisible();

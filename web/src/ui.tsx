@@ -98,9 +98,10 @@ export function Dot({ service }: { service: string }) {
   return <i className="dot" style={{ background: slotColor(slot(service)) }} aria-hidden="true" />;
 }
 
-export const ServiceName = ({ name, link }: { name: string; link?: boolean }) => (
+/** A service's name. The dot gives its colour in charts, so leave it out where there are none. */
+export const ServiceName = ({ name, link, dot = true }: { name: string; link?: boolean; dot?: boolean }) => (
   <span className="svc">
-    <Dot service={name} />
+    {dot && <Dot service={name} />}
     {link ? <a href={href(["services", name])}>{name}</a> : <span>{name || "unknown service"}</span>}
   </span>
 );

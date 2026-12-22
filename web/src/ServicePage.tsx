@@ -5,7 +5,7 @@ import { count, duration, percent, rate, seconds } from "./format";
 import { useNames, useSlot } from "./names";
 import { href } from "./route";
 import { span, useTime, zoomTo } from "./time";
-import { BAD, Card, Dot, ErrorRate, icon, LinkButton, Notice, Page, ServiceName } from "./ui";
+import { BAD, Card, ErrorRate, icon, LinkButton, Notice, Page, ServiceName } from "./ui";
 
 const GREY = 8;
 
@@ -88,7 +88,7 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
       env
       title={
         <>
-          <a href={href(["services"])}>Services</a> <span className="slash">/</span> <Dot service={name} /> {name}{" "}
+          <a href={href(["services"])}>Services</a> <span className="slash">/</span> {name}{" "}
           {version && <span className="muted version">{version}</span>}
         </>
       }

@@ -163,7 +163,7 @@ function answer(path: string, q: URLSearchParams): { status?: number; json: unkn
     case "status":
       return typed<Status>({ metrics: "connected", logs: "failed", traces: "off" });
     case "names":
-      return typed<Names>({ services: SERVICES, environments: ["prod", "staging"], notSet: false, warnings: [] });
+      return typed<Names>({ services: [...SERVICES, "coredns", "kustomize-controller"].sort(), instrumented: SERVICES, environments: ["prod", "staging"], notSet: false, warnings: [] });
     case "services":
       return typed({ services: services(q), warnings: [] });
     case "map":

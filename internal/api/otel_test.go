@@ -129,11 +129,11 @@ func TestServices(t *testing.T) {
 		}
 	}
 	var names struct {
-		Services, Environments []string
-		NotSet                 bool
+		Services, Instrumented, Environments []string
+		NotSet                               bool
 	}
 	load("/api/names?start=1000&end=2000", &names)
-	if fmt.Sprint(names) != "{[cron mailer pay] [prod staging] true}" {
+	if fmt.Sprint(names) != "{[cron mailer pay] [mailer pay] [prod staging] true}" {
 		t.Errorf("wrong names: %v", names)
 	}
 	var status map[string]string

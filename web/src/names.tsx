@@ -13,14 +13,15 @@ type Value = { names?: Names; error?: string; slot: (service: string) => number 
 const Ctx = createContext<Value>({ slot: () => OTHER });
 
 /**
- * The services and environments found in the data. Colours go by name among all
- * services, whatever is filtered, so a service looks the same on every page.
+ * The services and environments found in the data. Colours go by name among the
+ * instrumented services, whatever is filtered, so a service looks the same on
+ * every page. Sources that only have logs never appear in charts, and are grey.
  */
 export function NamesProvider({ children }: { children: ReactNode }) {
   const { start, end } = useTime();
   const { data, error } = useApi<Names>(`/api/names?start=${start}&end=${end}`);
   const value = useMemo(() => {
-    const services = data?.services ?? [];
+    const services = data?.instrumented ?? [];
     return { names: data, error, slot: (service: string) => slotAt(services.indexOf(service)) };
   }, [data, error]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

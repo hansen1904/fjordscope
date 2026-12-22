@@ -118,7 +118,7 @@ export function ServiceList() {
                     <TableRow key={`${s.name}/${s.environment}`} className={isBad(s) ? "is-top" : ""} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = link)}>
                       <TableCell truncate>
                         <a className="plain" href={link}>
-                          <ServiceName name={s.name} />
+                          <ServiceName name={s.name} dot={false} />
                         </a>
                       </TableCell>
                       <TableCell muted>{s.environment || "not set"}</TableCell>
@@ -178,7 +178,7 @@ function LogSources({ rows, find, loaded }: { rows: Service[]; find: string; loa
             return (
               <TableRow key={`${s.name}/${s.environment}`} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = logs)}>
                 <TableCell truncate>
-                  <ServiceName name={s.name} />
+                  <ServiceName name={s.name} dot={false} />
                 </TableCell>
                 <TableCell muted truncate>
                   {s.namespace || "–"}

@@ -150,17 +150,21 @@ func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo
 }
 
 // getNames lists every service and environment in the time range. The UI uses
-// it for the environment menu and to give each service a fixed colour.
+// it for the environment menu, and gives the instrumented services a fixed
+// colour each. Those that only have logs never appear in charts.
 func (s *Server) getNames(r *http.Request) (any, error) {
 	tr, err := parseRange(r)
 	if err != nil {
 		return nil, err
 	}
 	places, warnings := s.places(r.Context(), tr)
-	services, environments, notSet := []string{}, []string{}, false
-	for p := range places {
+	services, instrumented, environments, notSet := []string{}, []string{}, []string{}, false
+	for p, info := range places {
 		if !slices.Contains(services, p.service) {
 			services = append(services, p.service)
+		}
+		if info.instrumented && !slices.Contains(instrumented, p.service) {
+			instrumented = append(instrumented, p.service)
 		}
 		if p.environment == "" {
 			notSet = true
@@ -169,8 +173,9 @@ func (s *Server) getNames(r *http.Request) (any, error) {
 		}
 	}
 	slices.Sort(services)
+	slices.Sort(instrumented)
 	slices.Sort(environments)
-	return map[string]any{"services": services, "environments": environments, "notSet": notSet, "warnings": warnings}, nil
+	return map[string]any{"services": services, "instrumented": instrumented, "environments": environments, "notSet": notSet, "warnings": warnings}, nil
 }
 
 func inEnvironment(p place, env string) bool {
