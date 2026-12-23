@@ -49,10 +49,10 @@ function byNamespace(a: Service, b: Service) {
 }
 
 const COLLAPSED = "fjordscope.service-filters";
-const TITLES: Record<Key, string> = { env: "env", namespace: "namespace", status: "status", signal: "signal", service: "service" };
+const TITLES: Record<Key, string> = { env: "env", namespace: "namespace", health: "health", signal: "signal", service: "service" };
 const LABELS: Record<string, string> = { errors: "Many errors", ok: "OK", "no-metrics": "No request metrics", metrics: "request metrics", "not-set": "not set", none: "not set" };
-/** The filters shown for each tab. Sources with only logs have no status or signals to choose from. */
-const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "status", "signal", "namespace"], logs: ["env", "namespace"] };
+/** The filters shown for each tab. Sources with only logs have no health or signals to choose from. */
+const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "health", "signal", "namespace"], logs: ["env", "namespace"] };
 
 export function ServiceList() {
   const time = useTime();
@@ -96,7 +96,7 @@ export function ServiceList() {
         ...v,
         label: LABELS[v.value] && key !== "service" ? LABELS[v.value] : v.value,
         checked: chosen.includes(v.value),
-        tone: key === "status" && v.value === "errors" ? ("error" as const) : undefined,
+        tone: key === "health" && v.value === "errors" ? ("error" as const) : undefined,
         mono: key === "env" || key === "namespace",
       })),
     };
@@ -256,11 +256,11 @@ function LogSources({ rows, clear, loaded }: { rows: Service[]; clear: ReactNode
 }
 
 /** The values that always exist, whether or not any row has them now. */
-const FIXED: Partial<Record<Key, string[]>> = { status: ["errors", "ok", "no-metrics"], signal: ["metrics", "traces", "logs"] };
+const FIXED: Partial<Record<Key, string[]>> = { health: ["errors", "ok", "no-metrics"], signal: ["metrics", "traces", "logs"] };
 const KEY_HINTS: Record<Key, string> = {
   env: "environment, for every page",
   namespace: "where it runs",
-  status: "errors, ok or no-metrics",
+  health: "errors, ok or no-metrics",
   signal: "metrics, traces or logs",
   service: "exact name",
 };
@@ -356,7 +356,7 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
           aria-controls={suggestions.length ? listId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 && suggestions[active] ? `${listId}-${active}` : undefined}
-          placeholder={boxes.length ? "" : "Search names, or filter: env:production namespace:portfolio status:errors"}
+          placeholder={boxes.length ? "" : "Search names, or filter: env:production namespace:portfolio health:errors"}
           value={text}
           onChange={(e) => change(e.target.value)}
           onFocus={() => setOpen(true)}

@@ -4,7 +4,7 @@
 
 import { BAD } from "./format.ts";
 
-export const KEYS = ["env", "namespace", "status", "signal", "service"] as const;
+export const KEYS = ["env", "namespace", "health", "signal", "service"] as const;
 export type Key = (typeof KEYS)[number];
 export type Term = { key: Key; value: string; exclude: boolean };
 export type Query = { terms: Term[]; words: string[]; unknown: string[] };
@@ -38,7 +38,7 @@ export function valuesOf(r: Listed, key: Key): string[] {
       return [r.environment || NOT_SET];
     case "namespace":
       return [r.namespace || NONE];
-    case "status":
+    case "health":
       return [r.errorRatio === null ? "no-metrics" : r.errorRatio >= BAD ? "errors" : "ok"];
     case "signal":
       return r.signals;

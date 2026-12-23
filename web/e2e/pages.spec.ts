@@ -61,15 +61,15 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await expect(box("env:prod")).toBeVisible();
   await filters.getByRole("checkbox", { name: /Many errors/ }).click();
   await expect(rows).toHaveText([/payment/]);
-  await page.getByRole("button", { name: "Remove filter: status is errors" }).click();
+  await page.getByRole("button", { name: "Remove filter: health is errors" }).click();
   await expect(rows).toHaveCount(5);
 
   // Typing suggests keys, then values with their counts.
-  await search.pressSequentially("sta");
-  await expect(page.getByRole("option").first()).toContainText("status:");
+  await search.pressSequentially("hea");
+  await expect(page.getByRole("option").first()).toContainText("health:");
   await search.press("ArrowDown");
   await search.press("Enter");
-  await expect(search).toHaveValue("status:");
+  await expect(search).toHaveValue("health:");
   await expect(page.getByRole("option", { name: /no-metrics/ })).toContainText("1");
   await search.press("ArrowDown");
   for (const colorScheme of ["light", "dark"] as const) {
@@ -78,23 +78,23 @@ test("the filters on the left add key:value terms to the search", async ({ page 
     expect(violations.map((v) => `${colorScheme} ${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(" | ")}`)).toEqual([]);
   }
   await page.getByRole("option", { name: /no-metrics/ }).click();
-  await expect(box("status:no-metrics")).toBeVisible();
+  await expect(box("health:no-metrics")).toBeVisible();
   await expect(search).toHaveValue("");
   await expect(rows).toHaveText([/notifications/]);
   await expect(page.getByRole("tab", { name: /Only logs/ })).toContainText("2");
 
   // A typo is marked, and Backspace brings the last box back to be fixed.
-  await search.pressSequentially("status:eror ");
+  await search.pressSequentially("health:eror ");
   await expect(page.locator(".fs-chip.is-unknown")).toHaveCount(1);
-  await box("status:eror").click();
-  await expect(box("NOT status:eror")).toBeVisible();
+  await box("health:eror").click();
+  await expect(box("NOT health:eror")).toBeVisible();
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(violations.map((v) => `${colorScheme} ${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(" | ")}`)).toEqual([]);
   }
   await search.press("Backspace");
-  await expect(search).toHaveValue("-status:eror");
+  await expect(search).toHaveValue("-health:eror");
   await search.fill("");
   await search.pressSequentially("oops:x ");
   await expect(page.getByText("Unknown key oops.")).toBeVisible();
@@ -102,7 +102,7 @@ test("the filters on the left add key:value terms to the search", async ({ page 
 
   await page.reload();
   await expect(box("env:prod")).toBeVisible();
-  await expect(box("status:no-metrics")).toBeVisible();
+  await expect(box("health:no-metrics")).toBeVisible();
 
   // Fast typing keeps every box.
   await search.fill("");
@@ -112,7 +112,7 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await search.pressSequentially("signal:logs ");
   await expect(box("namespace:po")).toBeVisible();
   await expect(box("signal:logs")).toBeVisible();
-  await expect(box("status:no-metrics")).toBeVisible();
+  await expect(box("health:no-metrics")).toBeVisible();
 });
 
 test("a time selected in a service chart leads to its traces and logs", async ({ page }) => {

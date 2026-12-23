@@ -26,8 +26,8 @@ test("the same key is either value, different keys must all match", () => {
   assert.deepEqual(names("env:prod env:staging namespace:shop"), ["checkout/prod", "checkout/staging"]);
   assert.deepEqual(names("-namespace:shop"), ["mailer/prod", "coredns/prod"]);
   assert.deepEqual(names("namespace:none"), ["mailer/prod"]);
-  assert.deepEqual(names("status:errors"), ["checkout/prod"]);
-  assert.deepEqual(names("status:no-metrics signal:logs kube"), ["coredns/prod"]);
+  assert.deepEqual(names("health:errors"), ["checkout/prod"]);
+  assert.deepEqual(names("health:no-metrics signal:logs kube"), ["coredns/prod"]);
   assert.deepEqual(names("service:checkout env:staging"), ["checkout/staging"]);
   assert.deepEqual(names("oops:x"), names(""));
 });
@@ -42,7 +42,7 @@ test("a facet counts as if its own values were not chosen", () => {
 test("clicking a value adds or removes its term, and leaves the rest alone", () => {
   assert.equal(toggleTerm("kube", "namespace", "shop"), "kube namespace:shop");
   assert.equal(toggleTerm("kube namespace:shop env:prod", "namespace", "shop"), "kube env:prod");
-  assert.equal(toggleTerm("", "status", "errors"), "status:errors");
+  assert.equal(toggleTerm("", "health", "errors"), "health:errors");
 });
 
 test("the environment is kept apart, as the page's environment", () => {
@@ -53,8 +53,8 @@ test("the environment is kept apart, as the page's environment", () => {
 });
 
 test("a term becomes a box once it is finished, words and unknown keys stay text", () => {
-  assert.deepEqual(splitTyping("namespace:shop kube oops:x status:err"), { terms: ["namespace:shop"], text: "kube oops:x status:err" });
-  assert.deepEqual(splitTyping("status:errors "), { terms: ["status:errors"], text: "" });
+  assert.deepEqual(splitTyping("namespace:shop kube oops:x health:err"), { terms: ["namespace:shop"], text: "kube oops:x health:err" });
+  assert.deepEqual(splitTyping("health:errors "), { terms: ["health:errors"], text: "" });
   assert.deepEqual(splitTyping("kube -env:prod "), { terms: ["-env:prod"], text: "kube " });
   assert.deepEqual(splitTyping("namespace: "), { terms: [], text: "namespace: " });
 });
@@ -64,7 +64,8 @@ test("suggestions complete keys, then values with their counts", () => {
   assert.deepEqual(show("na"), ["namespace:"]);
   assert.deepEqual(show("namespace:"), ["namespace:shop 2", "namespace:kube-system 1", "namespace:none 1"]);
   assert.deepEqual(show("-namespace:ku"), ["-namespace:kube-system 1"]);
-  assert.deepEqual(show("st"), ["status:", "env:staging 1", "namespace:kube-system 1"]);
+  assert.deepEqual(show("hea"), ["health:"]);
+  assert.deepEqual(show("st"), ["env:staging 1", "namespace:kube-system 1"]);
   assert.deepEqual(show("kube"), ["namespace:kube-system 1"]);
   assert.deepEqual(show("oops:"), []);
   assert.equal(show("").length, 5);
