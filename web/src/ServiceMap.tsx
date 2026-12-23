@@ -1,10 +1,10 @@
 import { type Edge, useApi } from "./api";
-import { count, percent, rate } from "./format";
+import { count, health, percent, rate } from "./format";
 import { slotColor, useSlot } from "./names";
 import { href } from "./route";
-import { isBad, useServices } from "./Services";
+import { useServices } from "./Services";
 import { useTime } from "./time";
-import { Notice, Page } from "./ui";
+import { Notice, Page, PROBLEM } from "./ui";
 
 const NODE = { w: 170, h: 52, gapX: 90, gapY: 24 };
 
@@ -84,15 +84,15 @@ function MapView() {
           {[...place].map(([name, p]) => {
             // The worst environment decides when several are shown.
             const s = services.get(name)?.toSorted((a, b) => (b.errorRatio ?? 0) - (a.errorRatio ?? 0))[0];
-            const bad = s !== undefined && isBad(s);
+            const state = health(s?.errorRatio ?? null);
             const numbers = s?.rate == null ? "no metrics" : `${rate(s.rate)} · ${percent(s.errorRatio ?? 0)} errors`;
             return (
               <a key={name} href={href(["services", name])}>
                 {name.length > 20 && <title>{`${name} ${numbers}`}</title>}
-                <rect className={bad ? "bad" : ""} x={p.x} y={p.y} width={NODE.w} height={NODE.h} rx={4} />
+                <rect className={PROBLEM[state] ?? ""} x={p.x} y={p.y} width={NODE.w} height={NODE.h} rx={4} />
                 <rect className="edge-color" x={p.x} y={p.y} width={4} height={NODE.h} rx={2} style={{ fill: slotColor(slot(name)) }} />
                 <text className="title" x={p.x + 12} y={p.y + 22}>
-                  {bad && "✕ "}
+                  {state === "critical" ? "✕ " : state === "warning" && "▲ "}
                   {name.length > 20 ? `${name.slice(0, 19)}…` : name}
                 </text>{" "}
                 <text x={p.x + 12} y={p.y + 40}>

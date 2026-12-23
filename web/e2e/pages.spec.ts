@@ -6,7 +6,10 @@ test("services list problems first, per environment", async ({ page }) => {
   const rows = page.locator(".services tbody tr");
   await expect(rows).toHaveCount(9);
   await expect(rows.first()).toContainText("payment");
-  await expect(rows.first()).toContainText("9%");
+  await expect(rows.first().locator(".bad")).toContainText("12%");
+  await expect(rows.nth(1)).toContainText("checkout");
+  await expect(rows.nth(1).locator(".warned")).toContainText("7%");
+  await expect(page.locator(".toolbar")).toContainText(/1 critical.*1 warning/);
   await page.getByRole("combobox", { name: /environment/i }).click();
   await page.getByRole("option", { name: "staging" }).click();
   await expect(rows).toHaveCount(4);
@@ -59,9 +62,12 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await expect(rows).toHaveCount(4);
   await filters.getByRole("checkbox", { name: /^prod/ }).click();
   await expect(box("env:prod")).toBeVisible();
-  await filters.getByRole("checkbox", { name: /Many errors/ }).click();
+  await filters.getByRole("checkbox", { name: /^Warning/ }).click();
+  await expect(rows).toHaveText([/checkout/]);
+  await filters.getByRole("checkbox", { name: /^Warning/ }).click();
+  await filters.getByRole("checkbox", { name: /^Critical/ }).click();
   await expect(rows).toHaveText([/payment/]);
-  await page.getByRole("button", { name: "Remove filter: health is errors" }).click();
+  await page.getByRole("button", { name: "Remove filter: health is critical" }).click();
   await expect(rows).toHaveCount(5);
 
   // Typing suggests keys, then values with their counts.
@@ -70,15 +76,15 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await search.press("ArrowDown");
   await search.press("Enter");
   await expect(search).toHaveValue("health:");
-  await expect(page.getByRole("option", { name: /no-metrics/ })).toContainText("1");
+  await expect(page.getByRole("option", { name: /unknown/ })).toContainText("1");
   await search.press("ArrowDown");
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });
     const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
     expect(violations.map((v) => `${colorScheme} ${v.id}: ${v.nodes.map((n) => n.html.slice(0, 120)).join(" | ")}`)).toEqual([]);
   }
-  await page.getByRole("option", { name: /no-metrics/ }).click();
-  await expect(box("health:no-metrics")).toBeVisible();
+  await page.getByRole("option", { name: /unknown/ }).click();
+  await expect(box("health:unknown")).toBeVisible();
   await expect(search).toHaveValue("");
   await expect(rows).toHaveText([/notifications/]);
   await expect(page.getByRole("tab", { name: /Only logs/ })).toContainText("2");
@@ -102,7 +108,7 @@ test("the filters on the left add key:value terms to the search", async ({ page 
 
   await page.reload();
   await expect(box("env:prod")).toBeVisible();
-  await expect(box("health:no-metrics")).toBeVisible();
+  await expect(box("health:unknown")).toBeVisible();
 
   // Fast typing keeps every box.
   await search.fill("");
@@ -112,7 +118,7 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await search.pressSequentially("signal:logs ");
   await expect(box("namespace:po")).toBeVisible();
   await expect(box("signal:logs")).toBeVisible();
-  await expect(box("health:no-metrics")).toBeVisible();
+  await expect(box("health:unknown")).toBeVisible();
 });
 
 test("a time selected in a service chart leads to its traces and logs", async ({ page }) => {
@@ -131,6 +137,8 @@ test("the service map leads to a service", async ({ page }) => {
   await page.goto("/#/map");
   const map = page.locator(".map");
   await expect(map.locator("a")).toHaveCount(4);
+  await expect(map.locator("a", { hasText: "payment" }).locator("rect").first()).toHaveClass("bad");
+  await expect(map.locator("a", { hasText: "checkout" }).locator("rect").first()).toHaveClass("warned");
   // Colours go to instrumented services only. Counting coredns and kustomize-controller, payment would be grey.
   await expect(map.locator("a", { hasText: "payment" }).locator(".edge-color")).toHaveAttribute("style", /--chart-5\)/);
   await map.locator("a", { hasText: "payment" }).click();

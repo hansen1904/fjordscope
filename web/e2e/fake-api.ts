@@ -129,7 +129,7 @@ function services(q: URLSearchParams): Service[] {
   const logsOnly = (name: string, namespace: string): Service => ({
     ...row(name, "prod", 0), rate: null, errorRatio: null, p95: null, rateTrend: null, errorTrend: null, p95Trend: null, signals: ["logs"], instrumented: false, namespace,
   });
-  const all = ["prod", "staging"].flatMap((env) => SERVICES.filter((s) => s !== "notifications").map((s) => row(s, env, s === "payment" && env === "prod" ? 0.09 : 0)));
+  const all = ["prod", "staging"].flatMap((env) => SERVICES.filter((s) => s !== "notifications").map((s) => row(s, env, env === "prod" ? ({ payment: 0.12, checkout: 0.07 }[s] ?? 0) : 0)));
   all.push({ ...row("notifications", "prod", 0), rate: null, errorRatio: null, p95: null, rateTrend: null, errorTrend: null, p95Trend: null });
   all.push(logsOnly("kustomize-controller", "flux-system"), logsOnly("coredns", "kube-system"));
   return all.filter((s) => !q.get("env") || s.environment === q.get("env"));

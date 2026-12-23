@@ -1699,8 +1699,8 @@ export function VolumeChart({ title, times, series, markers = [], markerName = '
 
 export interface SparklineProps {
   values: Array<number | null>;
-  /** error draws the line in status-error: only for the metric that is the problem. Default neutral (text-muted). */
-  tone?: 'neutral' | 'error';
+  /** error and warn draw the line in their status colour: only for the metric that is the problem. Default neutral (text-muted). */
+  tone?: 'neutral' | 'warn' | 'error';
   /** Default 72 x 20. */
   width?: number;
   height?: number;
@@ -1724,7 +1724,7 @@ export function Sparkline({ values = [], tone = 'neutral', width = 72, height = 
     pen = true;
   });
   return (
-    <svg className={cx('fs-spark', tone === 'error' && 'is-error', className)} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+    <svg className={cx('fs-spark', tone !== 'neutral' && 'is-' + tone, className)} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       <line className="fs-spark-base" x1={0} x2={width} y1={height - 1.5} y2={height - 1.5} />
       <path d={d} />
     </svg>

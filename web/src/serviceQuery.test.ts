@@ -4,7 +4,7 @@ import { type Listed, facetCounts, matches, parseQuery, splitEnvironment, splitT
 
 const row = (name: string, environment: string, namespace: string, signals: string[], errorRatio: number | null): Listed => ({ name, environment, namespace, signals, errorRatio });
 const ROWS = [
-  row("checkout", "prod", "shop", ["metrics", "traces"], 0.09),
+  row("checkout", "prod", "shop", ["metrics", "traces"], 0.1),
   row("checkout", "staging", "shop", ["metrics", "traces"], 0),
   row("mailer", "prod", "", ["logs"], null),
   row("coredns", "prod", "kube-system", ["logs"], null),
@@ -26,8 +26,9 @@ test("the same key is either value, different keys must all match", () => {
   assert.deepEqual(names("env:prod env:staging namespace:shop"), ["checkout/prod", "checkout/staging"]);
   assert.deepEqual(names("-namespace:shop"), ["mailer/prod", "coredns/prod"]);
   assert.deepEqual(names("namespace:none"), ["mailer/prod"]);
-  assert.deepEqual(names("health:errors"), ["checkout/prod"]);
-  assert.deepEqual(names("health:no-metrics signal:logs kube"), ["coredns/prod"]);
+  assert.deepEqual(names("health:critical"), ["checkout/prod"]);
+  assert.deepEqual(names("health:ok"), ["checkout/staging"]);
+  assert.deepEqual(names("health:unknown signal:logs kube"), ["coredns/prod"]);
   assert.deepEqual(names("service:checkout env:staging"), ["checkout/staging"]);
   assert.deepEqual(names("oops:x"), names(""));
 });
@@ -42,7 +43,7 @@ test("a facet counts as if its own values were not chosen", () => {
 test("clicking a value adds or removes its term, and leaves the rest alone", () => {
   assert.equal(toggleTerm("kube", "namespace", "shop"), "kube namespace:shop");
   assert.equal(toggleTerm("kube namespace:shop env:prod", "namespace", "shop"), "kube env:prod");
-  assert.equal(toggleTerm("", "health", "errors"), "health:errors");
+  assert.equal(toggleTerm("", "health", "critical"), "health:critical");
 });
 
 test("the environment is kept apart, as the page's environment", () => {
@@ -53,8 +54,8 @@ test("the environment is kept apart, as the page's environment", () => {
 });
 
 test("a term becomes a box once it is finished, words and unknown keys stay text", () => {
-  assert.deepEqual(splitTyping("namespace:shop kube oops:x health:err"), { terms: ["namespace:shop"], text: "kube oops:x health:err" });
-  assert.deepEqual(splitTyping("health:errors "), { terms: ["health:errors"], text: "" });
+  assert.deepEqual(splitTyping("namespace:shop kube oops:x health:crit"), { terms: ["namespace:shop"], text: "kube oops:x health:crit" });
+  assert.deepEqual(splitTyping("health:critical "), { terms: ["health:critical"], text: "" });
   assert.deepEqual(splitTyping("kube -env:prod "), { terms: ["-env:prod"], text: "kube " });
   assert.deepEqual(splitTyping("namespace: "), { terms: [], text: "namespace: " });
 });

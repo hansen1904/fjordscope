@@ -43,7 +43,8 @@ The demo services log in different ways on purpose:
   that only have collected logs, such as Kubernetes workloads, are listed apart,
   by namespace, with a link to their logs.
   Filter by clicking values on the left, or type terms such as
-  `env:production namespace:portfolio health:errors -signal:logs`.
+  `env:production namespace:portfolio health:critical -signal:logs`.
+  Health is based on the error rate: a warning from 5% and critical from 10%.
   The search suggests keys and values as you type, and shows each finished
   term as a box. A box whose value no source has is marked.
 - **Service map:** calls between services. It needs VictoriaTraces to run with

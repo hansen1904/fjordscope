@@ -43,5 +43,13 @@ export function bytes(v: number): string {
   return `${number(v)} ${units[i]}`;
 }
 
-/** Above this share of failed requests, a number is shown as a problem. */
-export const BAD = 0.05;
+/** From these shares of failed requests, a number is shown as a warning, or as critical. */
+export const WARNING = 0.05;
+export const CRITICAL = 0.1;
+
+/** How a service is doing, worst first. Unknown means that it sends no request metrics. */
+export const HEALTH = ["critical", "warning", "ok", "unknown"] as const;
+export type Health = (typeof HEALTH)[number];
+export const health = (errorRatio: number | null): Health =>
+  errorRatio === null ? "unknown" : errorRatio >= CRITICAL ? "critical" : errorRatio >= WARNING ? "warning" : "ok";
+export const isProblem = (errorRatio: number | null) => errorRatio !== null && errorRatio >= WARNING;

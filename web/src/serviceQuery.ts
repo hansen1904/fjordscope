@@ -2,7 +2,7 @@
 // env:production or -namespace:kube-system. Values of one key are
 // alternatives, different keys must all match, as in most search tools.
 
-import { BAD } from "./format.ts";
+import { health } from "./format.ts";
 
 export const KEYS = ["env", "namespace", "health", "signal", "service"] as const;
 export type Key = (typeof KEYS)[number];
@@ -39,7 +39,7 @@ export function valuesOf(r: Listed, key: Key): string[] {
     case "namespace":
       return [r.namespace || NONE];
     case "health":
-      return [r.errorRatio === null ? "no-metrics" : r.errorRatio >= BAD ? "errors" : "ok"];
+      return [health(r.errorRatio)];
     case "signal":
       return r.signals;
     case "service":

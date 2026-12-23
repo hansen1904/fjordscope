@@ -366,6 +366,7 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-spark { display: inline-block; flex: none; overflow: visible; vertical-align: middle; }
 .fs-spark path { fill: none; stroke: var(--text-muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .fs-spark.is-error path { stroke: var(--status-error); stroke-width: 1.75; }
+.fs-spark.is-warn path { stroke: var(--status-warn); stroke-width: 1.75; }
 .fs-spark-base { stroke: var(--border); stroke-width: 1; }
 .fs-key.is-dashed { height: 2px; background: repeating-linear-gradient(90deg, var(--fs-key-c) 0 4px, transparent 4px 6px); }
 .fs-chart-head .fs-legend { margin-left: var(--space-1); }

@@ -1,13 +1,13 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Service, useApi } from "./api";
 import { Button, FilterChip, type FilterGroup, FilterList, icons, Select, Sparkline, Tab, TabList, TabPanel, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs } from "./ds";
-import { percent, rate, seconds } from "./format";
+import { CRITICAL, HEALTH, health, isProblem, percent, rate, seconds, WARNING } from "./format";
 import { useNames } from "./names";
 import { currentParams, href, setParams, useRoute } from "./route";
 import { facetCounts, joinEnvironment, type Key, KEYS, matches, parseQuery, splitEnvironment, splitTyping, suggest, termOf, toggleTerm, valuesOf } from "./serviceQuery";
 import { Setup } from "./Setup";
 import { useTime } from "./time";
-import { BAD, ErrorRate, icon, Notice, Page, ServiceName } from "./ui";
+import { ErrorRate, icon, Notice, Page, ServiceName } from "./ui";
 
 type Sort = "problems" | "name" | "rate" | "errorRatio" | "p95";
 const SORTS: { value: Sort; label: string }[] = [
@@ -18,8 +18,6 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: "p95", label: "Slowest" },
 ];
 
-export const isBad = (s: Pick<Service, "errorRatio">) => (s.errorRatio ?? 0) >= BAD;
-
 export function useServices() {
   const time = useTime();
   return useApi<{ services: Service[]; warnings: string[] }>(`/api/services?${time.query}`);
@@ -29,8 +27,9 @@ function compare(sort: Sort) {
   const byName = (a: Service, b: Service) => a.name.localeCompare(b.name) || a.environment.localeCompare(b.environment);
   return (a: Service, b: Service) => {
     if (sort === "problems") {
-      if (isBad(a) !== isBad(b)) return isBad(a) ? -1 : 1;
-      return isBad(a) ? b.errorRatio! - a.errorRatio! || byName(a, b) : byName(a, b);
+      const [x, y] = [isProblem(a.errorRatio), isProblem(b.errorRatio)];
+      if (x !== y) return x ? -1 : 1;
+      return x ? b.errorRatio! - a.errorRatio! || byName(a, b) : byName(a, b);
     }
     return sort === "name" ? byName(a, b) : (b[sort] ?? -1) - (a[sort] ?? -1) || byName(a, b);
   };
@@ -50,7 +49,17 @@ function byNamespace(a: Service, b: Service) {
 
 const COLLAPSED = "fjordscope.service-filters";
 const TITLES: Record<Key, string> = { env: "env", namespace: "namespace", health: "health", signal: "signal", service: "service" };
-const LABELS: Record<string, string> = { errors: "Many errors", ok: "OK", "no-metrics": "No request metrics", metrics: "request metrics", "not-set": "not set", none: "not set" };
+/** Shown instead of the value. By key, as a namespace can also be called metrics. */
+const LABELS: Record<Key, Record<string, string>> = {
+  env: { "not-set": "not set" },
+  namespace: { none: "not set" },
+  health: { critical: "Critical", warning: "Warning", ok: "OK", unknown: "Unknown" },
+  signal: { metrics: "request metrics" },
+  service: {},
+};
+const HINTS: Partial<Record<Key, string>> = { env: "One at a time, for every page", health: "Based on the error rate" };
+const TONES: Record<string, "error" | "warn"> = { critical: "error", warning: "warn" };
+const worstFirst = <T extends { value: string }>(values: T[]) => values.toSorted((a, b) => HEALTH.findIndex((h) => h === a.value) - HEALTH.findIndex((h) => h === b.value));
 /** The filters shown for each tab. Sources with only logs have no health or signals to choose from. */
 const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "health", "signal", "namespace"], logs: ["env", "namespace"] };
 
@@ -70,7 +79,9 @@ export function ServiceList() {
   const found = (t: string) => kind(t).filter((s) => matches(s, query));
   const rows = found("services").sort(compare(sort));
   const distinct = (list: Service[]) => new Set(list.map((s) => s.name)).size;
-  const bad = distinct(rows.filter(isBad));
+  // A service counts once, under its worst environment.
+  const critical = new Set(rows.filter((s) => health(s.errorRatio) === "critical").map((s) => s.name));
+  const warning = new Set(rows.filter((s) => health(s.errorRatio) === "warning" && !critical.has(s.name)).map((s) => s.name));
   if (data && names && !names.services.length && !data.warnings.length) {
     return (
       <Page env title="Services">
@@ -91,18 +102,18 @@ export function ServiceList() {
     return {
       key,
       title: TITLES[key],
-      hint: key === "env" ? "One at a time, for every page" : undefined,
-      values: [...counts, ...gone].map((v) => ({
+      hint: HINTS[key],
+      values: (key === "health" ? worstFirst([...counts, ...gone]) : [...counts, ...gone]).map((v) => ({
         ...v,
-        label: LABELS[v.value] && key !== "service" ? LABELS[v.value] : v.value,
+        label: LABELS[key][v.value] ?? v.value,
         checked: chosen.includes(v.value),
-        tone: key === "health" && v.value === "errors" ? ("error" as const) : undefined,
+        tone: key === "health" ? TONES[v.value] : undefined,
         mono: key === "env" || key === "namespace",
       })),
     };
   });
-  const trend = (s: Service, label: string, values: (number | null)[] | null, format: (v: number) => string, problem = false) =>
-    values ? <Sparkline values={values} tone={problem ? "error" : "neutral"} aria-label={`${s.name}: ${trendText(label, values, format)}`} /> : null;
+  const trend = (s: Service, label: string, values: (number | null)[] | null, format: (v: number) => string, tone?: "error" | "warn") =>
+    values ? <Sparkline values={values} tone={tone ?? "neutral"} aria-label={`${s.name}: ${trendText(label, values, format)}`} /> : null;
   const searching = query.terms.length + query.words.length > 0;
   const clear = searching && (
     <Button size="sm" onClick={() => setParams({ q: null, env: null })}>
@@ -141,7 +152,8 @@ export function ServiceList() {
             </TabList>
             {tab === "services" && (
               <div className="toolbar">
-                {data && bad > 0 && <b className="bad">{bad} with many errors</b>}
+                {critical.size > 0 && <b className="bad">{critical.size} critical</b>}
+                {warning.size > 0 && <b className="warned">{warning.size} warning</b>}
                 <span className="end muted">Sort</span>
                 <Select width={184} aria-label="Sort" options={SORTS} value={sort} onValueChange={(v) => setSort(v as Sort)} />
               </div>
@@ -163,7 +175,7 @@ export function ServiceList() {
                     {rows.map((s) => {
                       const link = href(["services", s.name], s.environment ? { env: s.environment } : {});
                       return (
-                        <TableRow key={`${s.name}/${s.environment}`} className={isBad(s) ? "is-top" : ""} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = link)}>
+                        <TableRow key={`${s.name}/${s.environment}`} className={isProblem(s.errorRatio) ? "is-top" : ""} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = link)}>
                           <TableCell truncate>
                             <a className="plain" href={link}>
                               <ServiceName name={s.name} dot={false} />
@@ -179,7 +191,7 @@ export function ServiceList() {
                           <TableCell numeric>
                             <span className="with-trend">
                               <ErrorRate value={s.errorRatio} />
-                              {trend(s, "Error rate", s.errorTrend, percent, isBad(s))}
+                              {trend(s, "Error rate", s.errorTrend, percent, TONES[health(s.errorRatio)])}
                             </span>
                           </TableCell>
                           <TableCell numeric>
@@ -207,7 +219,7 @@ export function ServiceList() {
       <p className="muted hint">
         {tab === "logs"
           ? "These only have logs, collected from their output, such as Kubernetes workloads. Services that send traces, request metrics or logs from an OpenTelemetry SDK are listed under Services."
-          : `Services send traces, request metrics or logs from an OpenTelemetry SDK. Error rates of ${percent(BAD)} or more are marked. Services without numbers send no request metrics.`}
+          : `Services send traces, request metrics or logs from an OpenTelemetry SDK. Their health is a warning from an error rate of ${percent(WARNING)} and critical from ${percent(CRITICAL)}. It is unknown for services that send no request metrics.`}
       </p>
     </Page>
   );
@@ -256,11 +268,11 @@ function LogSources({ rows, clear, loaded }: { rows: Service[]; clear: ReactNode
 }
 
 /** The values that always exist, whether or not any row has them now. */
-const FIXED: Partial<Record<Key, string[]>> = { health: ["errors", "ok", "no-metrics"], signal: ["metrics", "traces", "logs"] };
+const FIXED: Partial<Record<Key, string[]>> = { health: [...HEALTH], signal: ["metrics", "traces", "logs"] };
 const KEY_HINTS: Record<Key, string> = {
   env: "environment, for every page",
   namespace: "where it runs",
-  health: "errors, ok or no-metrics",
+  health: "critical, warning, ok or unknown",
   signal: "metrics, traces or logs",
   service: "exact name",
 };
@@ -356,7 +368,7 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
           aria-controls={suggestions.length ? listId : undefined}
           aria-autocomplete="list"
           aria-activedescendant={active >= 0 && suggestions[active] ? `${listId}-${active}` : undefined}
-          placeholder={boxes.length ? "" : "Search names, or filter: env:production namespace:portfolio health:errors"}
+          placeholder={boxes.length ? "" : "Search names, or filter: env:production namespace:portfolio health:critical"}
           value={text}
           onChange={(e) => change(e.target.value)}
           onFocus={() => setOpen(true)}
