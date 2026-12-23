@@ -80,12 +80,12 @@ func TestServices(t *testing.T) {
 		q := r.FormValue("query")
 		switch {
 		case strings.HasPrefix(q, "name:*"):
-			fmt.Fprintln(w, `{"resource_attr:service.name":"pay","resource_attr:deployment.environment.name":"prod","resource_attr:k8s.namespace.name":"payments","hits":"3"}`)
+			fmt.Fprintln(w, `{"resource_attr:service.name":"pay","resource_attr:deployment.environment.name":"prod","resource_attr:k8s.namespace.name":"payments","resource_attr:service.namespace":"shop","resource_attr:telemetry.sdk.language":"java","resource_attr:team":"money","hits":"3"}`)
 		case strings.HasPrefix(q, "*"):
-			fmt.Fprintln(w, `{"app":"pay","env":"prod","hits":"3"}`)
+			fmt.Fprintln(w, `{"app":"pay","env":"prod","telemetry.sdk.language":"go","hits":"3"}`)
 			fmt.Fprintln(w, `{"app":"cron","k8s.namespace.name":"batch","hits":"1"}`)
 			fmt.Fprintln(w, `{"app":"cron","k8s.namespace.name":"jobs","hits":"4"}`)
-			fmt.Fprintln(w, `{"app":"mailer","telemetry.sdk.language":"go","hits":"2"}`)
+			fmt.Fprintln(w, `{"app":"mailer","telemetry.sdk.language":"go","owner":"post","hits":"2"}`)
 		default:
 			value := "8"
 			if strings.Contains(q, "status_code") {
@@ -93,12 +93,13 @@ func TestServices(t *testing.T) {
 			}
 			fmt.Fprintf(w, `{"data":{"result":[
 				{"metric":{"service_name":"pay","deployment_environment_name":"prod"},"value":[2000,"%s"]},
-				{"metric":{"job":"pay","env":"staging","k8s_namespace_name":"payments-staging"},"value":[2000,"%s"]}]}}`, value, value)
+				{"metric":{"job":"pay","env":"staging","k8s_namespace_name":"payments-staging","team":"money"},"value":[2000,"%s"]}]}}`, value, value)
 		}
 	}))
 	defer backend.Close()
 	cfg := config.Default()
 	cfg.Backends = config.Backends{Metrics: backend.URL, Logs: backend.URL, Traces: backend.URL}
+	cfg.ServiceFilters = []config.ServiceFilter{{Key: "team", Fields: []string{"team", "owner"}}}
 	load := func(path string, into any) {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -111,12 +112,12 @@ func TestServices(t *testing.T) {
 	load("/api/services?start=1000&end=2000", &list)
 	var rows []string
 	for _, s := range list.Services {
-		rows = append(rows, fmt.Sprint(s.Name, "/", s.Environment, s.Signals, s.Rate != nil, " instrumented=", s.Instrumented, " ns=", s.Namespace))
+		rows = append(rows, fmt.Sprint(s.Name, "/", s.Environment, s.Signals, s.Rate != nil, " instrumented=", s.Instrumented, " ns=", s.Namespace, " ", s.Attributes))
 	}
-	want := "cron/[logs] false instrumented=false ns=jobs" +
-		" mailer/[logs] false instrumented=true ns=" +
-		" pay/prod[metrics traces logs] true instrumented=true ns=payments" +
-		" pay/staging[metrics] true instrumented=true ns=payments-staging"
+	want := "cron/[logs] false instrumented=false ns=jobs map[]" +
+		" mailer/[logs] false instrumented=true ns= map[language:[go] team:[post]]" +
+		" pay/prod[metrics traces logs] true instrumented=true ns=payments map[language:[go java] service-namespace:[shop] team:[money]]" +
+		" pay/staging[metrics] true instrumented=true ns=payments-staging map[team:[money]]"
 	if got := strings.Join(rows, " "); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}

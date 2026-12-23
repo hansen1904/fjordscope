@@ -334,10 +334,22 @@ func (s *service) publish(ctx context.Context, to *service) {
 	}()
 }
 
+// about says what the services are written in and which part of the shop they
+// belong to, so that there is something to filter by.
+var about = map[string]struct{ language, namespace string }{
+	"storefront":    {"nodejs", "sales"},
+	"checkout":      {"go", "sales"},
+	"inventory":     {"python", "warehouse"},
+	"payment":       {"java", "payments"},
+	"notifications": {"go", "payments"},
+}
+
 func newService(ctx context.Context, base, env, name, version string) *service {
 	res := resource.NewSchemaless(
 		attribute.String("service.name", name),
 		attribute.String("service.version", version),
+		attribute.String("service.namespace", about[name].namespace),
+		attribute.String("telemetry.sdk.language", about[name].language),
 		attribute.String("deployment.environment.name", env),
 		attribute.String("cloud.region", "eu-north-1"),
 		attribute.String("k8s.namespace.name", "shop"),

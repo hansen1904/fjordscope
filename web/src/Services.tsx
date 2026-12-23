@@ -4,7 +4,7 @@ import { Button, FilterChip, type FilterGroup, FilterList, icons, Select, Sparkl
 import { CRITICAL, HEALTH, health, isProblem, percent, rate, seconds, WARNING } from "./format";
 import { useNames } from "./names";
 import { currentParams, href, setParams, useRoute } from "./route";
-import { facetCounts, joinEnvironment, type Key, KEYS, matches, parseQuery, splitEnvironment, splitTyping, suggest, termOf, toggleTerm, valuesOf } from "./serviceQuery";
+import { facetCounts, finished, joinEnvironment, type Key, KEYS, matches, parseQuery, splitEnvironment, splitTyping, suggest, termOf as parseTerm, termText, tokens, toggleTerm, valuesOf } from "./serviceQuery";
 import { Setup } from "./Setup";
 import { useTime } from "./time";
 import { ErrorRate, icon, Notice, Page, ServiceName } from "./ui";
@@ -48,9 +48,8 @@ function byNamespace(a: Service, b: Service) {
 }
 
 const COLLAPSED = "fjordscope.service-filters";
-const TITLES: Record<Key, string> = { env: "env", namespace: "namespace", health: "health", signal: "signal", service: "service" };
 /** Shown instead of the value. By key, as a namespace can also be called metrics. */
-const LABELS: Record<Key, Record<string, string>> = {
+const LABELS: Record<Key, Record<string, string> | undefined> = {
   env: { "not-set": "not set" },
   namespace: { none: "not set" },
   health: { critical: "Critical", warning: "Warning", ok: "OK", unknown: "Unknown" },
@@ -63,7 +62,7 @@ const worstFirst = <T extends { value: string }>(values: T[]) => values.toSorted
 /** The filters shown for each tab. Sources with only logs have no health or signals to choose from. */
 const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "health", "signal", "namespace"], logs: ["env", "namespace"] };
 
-export function ServiceList() {
+export function ServiceList({ attributes }: { attributes: Key[] }) {
   const time = useTime();
   // Every environment, so the env filter can count them all.
   const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}`);
@@ -73,7 +72,7 @@ export function ServiceList() {
   const [folded, setFolded] = useState<boolean | null>(null);
   const tab = params.get("show") === "logs" ? "logs" : "services";
   const rest = params.get("q") ?? "";
-  const query = parseQuery(joinEnvironment(time.env, rest));
+  const query = parseQuery(joinEnvironment(time.env, rest), [...KEYS, ...attributes]);
   const all = data?.services ?? [];
   const kind = (t: string) => all.filter((s) => s.instrumented === (t === "services"));
   const found = (t: string) => kind(t).filter((s) => matches(s, query));
@@ -90,25 +89,28 @@ export function ServiceList() {
     );
   }
   const toggle = (key: string, value: string) => {
-    const env = splitEnvironment(`env:${value}`).env;
+    const env = splitEnvironment(termText("env", value)).env;
     if (key === "env") setParams({ env: env === time.env ? null : env });
-    else setParams({ q: toggleTerm(rest, key as Key, value) || null });
+    else setParams({ q: toggleTerm(rest, key, value) || null });
   };
-  const groups: FilterGroup[] = GROUPS[tab].map((key) => {
+  // Attributes that nothing here has would only be noise, unless one is searched for.
+  const has = (key: Key) => kind(tab).some((s) => s.attributes[key]?.length);
+  const shown = attributes.filter((key) => has(key) || query.terms.some((t) => t.key === key));
+  const groups: FilterGroup[] = [...GROUPS[tab], ...shown].map((key) => {
     const chosen = query.terms.filter((t) => t.key === key && !t.exclude).map((t) => t.value);
     const counts = facetCounts(kind(tab), query, key);
     // Keep chosen values visible, even when nothing matches them any more.
     const gone = chosen.filter((c) => !counts.some((v) => v.value === c)).map((value) => ({ value, count: 0 }));
     return {
       key,
-      title: TITLES[key],
+      title: key,
       hint: HINTS[key],
       values: (key === "health" ? worstFirst([...counts, ...gone]) : [...counts, ...gone]).map((v) => ({
         ...v,
-        label: LABELS[key][v.value] ?? v.value,
+        label: LABELS[key]?.[v.value] ?? (attributes.includes(key) && v.value === "none" ? "not set" : v.value),
         checked: chosen.includes(v.value),
         tone: key === "health" ? TONES[v.value] : undefined,
-        mono: key === "env" || key === "namespace",
+        mono: key === "env" || key === "namespace" || attributes.includes(key),
       })),
     };
   });
@@ -135,10 +137,10 @@ export function ServiceList() {
           }}
         />
         <div className="results">
-          <ServiceSearch env={time.env} rest={rest} rows={kind(tab)} known={all} />
+          <ServiceSearch env={time.env} rest={rest} rows={kind(tab)} known={all} attributes={attributes} shown={shown} />
           {query.unknown.length > 0 && (
             <Notice tone="info">
-              Unknown {query.unknown.length === 1 ? "key" : "keys"} {query.unknown.join(", ")}. Search by {KEYS.join(", ")}, or type words to find names.
+              Unknown {query.unknown.length === 1 ? "key" : "keys"} {query.unknown.join(", ")}. Search by {[...KEYS, ...shown].join(", ")}, or type words to find names.
             </Notice>
           )}
           <Tabs value={tab} onValueChange={(v) => setParams({ show: v === "logs" ? "logs" : null })}>
@@ -268,13 +270,15 @@ function LogSources({ rows, clear, loaded }: { rows: Service[]; clear: ReactNode
 }
 
 /** The values that always exist, whether or not any row has them now. */
-const FIXED: Partial<Record<Key, string[]>> = { health: [...HEALTH], signal: ["metrics", "traces", "logs"] };
-const KEY_HINTS: Record<Key, string> = {
+const FIXED: Record<string, string[] | undefined> = { health: [...HEALTH], signal: ["metrics", "traces", "logs"] };
+const KEY_HINTS: Record<string, string> = {
   env: "environment, for every page",
   namespace: "where it runs",
   health: "critical, warning, ok or unknown",
   signal: "metrics, traces or logs",
   service: "exact name",
+  "service-namespace": "group of services",
+  language: "of the OpenTelemetry SDK",
 };
 
 /**
@@ -282,25 +286,26 @@ const KEY_HINTS: Record<Key, string> = {
  * a term with an unknown value is marked. The environment shows as an env:
  * box, though it lives in its own place in the URL, shared by every page.
  */
-function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; rows: Service[]; known: Service[] }) {
-  const [text, setText] = useState(() => (rest.split(" ").filter((t) => t && !termOf(t)).join(" ")));
+function ServiceSearch({ env, rest, rows, known, attributes, shown }: { env: string; rest: string; rows: Service[]; known: Service[]; attributes: Key[]; shown: Key[] }) {
+  const keys = [...KEYS, ...attributes];
+  const termOf = (token: string) => parseTerm(token, keys);
+  const [text, setText] = useState(() => tokens(rest).filter((t) => !termOf(t)).join(" "));
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
-  const tokens = (t: string) => t.split(/\s+/).filter(Boolean);
   const typed = tokens(text);
   const boxes = tokens(joinEnvironment(env, rest)).filter((t) => termOf(t) && !typed.includes(t));
-  const typing = /\s$/.test(text) ? "" : (typed.at(-1) ?? "");
-  const suggestions = open ? suggest(typing, rows, parseQuery(joinEnvironment(env, rest))) : [];
+  const typing = finished(text) ? "" : (typed.at(-1) ?? "");
+  const suggestions = open ? suggest(typing, rows, parseQuery(joinEnvironment(env, rest), keys), [...KEYS, ...shown]) : [];
   const listId = "service-suggestions";
 
   // Follow changes made elsewhere, such as a click on a filter, but keep what
   // is being typed while the URL still has it.
   useEffect(() => {
     setText((t) => {
-      const last = /\s$/.test(t) ? null : t.split(/\s+/).at(-1);
-      const kept = t.split(/\s+/).filter(Boolean).every((x) => rest.split(" ").includes(x) || x === last || termOf(x)?.key === "env");
-      return kept ? t : rest.split(" ").filter((x) => x && !termOf(x)).join(" ");
+      const last = finished(t) ? null : tokens(t).at(-1);
+      const kept = tokens(t).every((x) => tokens(rest).includes(x) || x === last || termOf(x)?.key === "env");
+      return kept ? t : tokens(rest).filter((x) => !termOf(x)).join(" ");
     });
   }, [rest]);
 
@@ -311,18 +316,18 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
     return { env: e, rest: tokens(r), boxes: tokens(joinEnvironment(e, r)).filter((t) => termOf(t) && !typed.includes(t)) };
   };
   /** Puts the boxes and the text into the URL. A finished env: term sets the environment. */
-  const apply = (next: string, finished: string[] = []) => {
-    const all = [...now().boxes.filter((b) => termOf(b)?.key !== "env" || termOf(b)?.exclude), ...finished];
-    const envTerm = finished.map(termOf).filter((t) => t?.key === "env" && !t.exclude).at(-1);
+  const apply = (next: string, terms: string[] = []) => {
+    const all = [...now().boxes.filter((b) => termOf(b)?.key !== "env" || termOf(b)?.exclude), ...terms];
+    const envTerm = terms.map(termOf).filter((t) => t?.key === "env" && !t.exclude).at(-1);
     // A word filters as it is typed. A term waits until it is finished.
-    const unfinished = /\s$/.test(next) ? "" : (tokens(next).at(-1) ?? "");
+    const unfinished = finished(next) ? "" : (tokens(next).at(-1) ?? "");
     const live = tokens(next).filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude) && !(t === unfinished && t.includes(":")));
     const q = [...new Set([...all.filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude)), ...live])].join(" ");
     setText(next);
-    setParams({ q: q || null, ...(envTerm ? { env: splitEnvironment(`env:${envTerm.value}`).env } : {}) }, true);
+    setParams({ q: q || null, ...(envTerm ? { env: splitEnvironment(termText("env", envTerm.value)).env } : {}) }, true);
   };
   const change = (value: string) => {
-    const done = splitTyping(value);
+    const done = splitTyping(value, keys);
     apply(done.text, done.terms);
     setActive(-1);
     setOpen(true);
@@ -334,7 +339,7 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
   };
   const flip = (box: string) => {
     const t = termOf(box)!;
-    const flipped = `${t.exclude ? "" : "-"}${t.key}:${t.value}`;
+    const flipped = termText(t.key, t.value, !t.exclude);
     if (t.key === "env" && !t.exclude) setParams({ env: null, q: [...now().rest, flipped].join(" ") });
     else setParams({ q: now().rest.map((x) => (x === box ? flipped : x)).join(" ") || null });
   };
@@ -384,7 +389,7 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
               e.preventDefault();
               accept(pick);
             } else if (e.key === "Enter") {
-              change(text + " ");
+              change(finished(text + " ") ? text + " " : text + '" '); // also closes an open quote
             } else if (e.key === "Escape") {
               if (open) setOpen(false);
               else input.current?.blur();
@@ -415,7 +420,7 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
                 <span className="muted">{s.text.slice(0, s.text.indexOf(":") + 1)}</span>
                 {s.value}
               </span>
-              <span className="fs-menu-hint">{s.value === undefined ? KEY_HINTS[s.key] : s.count}</span>
+              <span className="fs-menu-hint">{s.value === undefined ? (KEY_HINTS[s.key] ?? "attribute") : s.count}</span>
             </li>
           ))}
         </ul>

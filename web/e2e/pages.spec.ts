@@ -121,6 +121,46 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await expect(box("health:unknown")).toBeVisible();
 });
 
+test("services can be filtered by attributes, those from the configuration included", async ({ page }) => {
+  await page.goto("/#/services");
+  const search = page.getByRole("combobox", { name: "Search services" });
+  const rows = page.locator(".services tbody tr");
+  const filters = page.getByRole("complementary", { name: "Filters" });
+  const box = (shown: string) => page.getByRole("button", { name: `${shown} filter`, exact: true });
+  await expect(rows).toHaveCount(9);
+  for (const title of ["service-namespace", "language", "team"]) await expect(filters.getByRole("button", { name: title, exact: true })).toBeVisible();
+  // Nothing has a region, so it would only take up space.
+  await expect(filters.getByRole("button", { name: "region", exact: true })).toHaveCount(0);
+
+  await filters.getByRole("checkbox", { name: /^java/ }).click();
+  await expect(box("language:java")).toBeVisible();
+  await expect(rows).toHaveText([/payment.*prod/, /payment.*staging/]);
+  await page.getByRole("button", { name: "Remove filter: language is java" }).click();
+  await expect(rows).toHaveCount(9);
+
+  // A value with a space stays one term, from a click, when typed and after a reload.
+  await filters.getByRole("checkbox", { name: /^Money team/ }).click();
+  await expect(rows).toHaveCount(2);
+  await page.reload();
+  await expect(box("team:Money team")).toBeVisible();
+  await expect(rows).toHaveCount(2);
+  await page.getByRole("button", { name: "Remove filter: team is Money team" }).click();
+  await search.pressSequentially('team:"Money team" ');
+  await expect(box("team:Money team")).toBeVisible();
+  await expect(search).toHaveValue("");
+  await expect(rows).toHaveCount(2);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+    expect(violations.map((v) => `${colorScheme} ${v.id}`)).toEqual([]);
+  }
+
+  // Sources with only logs have none of these.
+  await page.goto("/#/services?show=logs");
+  await expect(filters.getByRole("button", { name: "namespace", exact: true })).toBeVisible();
+  await expect(filters.getByRole("button", { name: "language", exact: true })).toHaveCount(0);
+});
+
 test("a time selected in a service chart leads to its traces and logs", async ({ page }) => {
   await page.goto("/#/services/payment?env=prod");
   await expect(page.getByText("7% of calls to api.cardpay.example fail")).toBeVisible();

@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"regexp"
+	"slices"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -16,6 +18,36 @@ type Config struct {
 	Backends Backends `yaml:"backends"`
 	Fields   Fields   `yaml:"fields"`
 	Metrics  Metrics  `yaml:"metrics"`
+	// ServiceFilters are extra filters on the services page, such as team.
+	ServiceFilters []ServiceFilter `yaml:"service_filters"`
+}
+
+// ServiceFilter lets the services page filter by a resource attribute.
+type ServiceFilter struct {
+	// Key is what to type in the search, as in team:checkout.
+	Key string `yaml:"key"`
+	// Fields are the names the attribute may have, most preferred first.
+	Fields []string `yaml:"fields"`
+}
+
+// The keys of the filters that every installation has.
+const (
+	KeyServiceNamespace = "service-namespace"
+	KeyLanguage         = "language"
+)
+
+var (
+	filterKey    = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	reservedKeys = []string{"env", "namespace", "health", "signal", "service", KeyServiceNamespace, KeyLanguage}
+)
+
+// AttributeFilters lists the filters that read an attribute: those that every
+// installation has, then the configured ones.
+func (c Config) AttributeFilters() []ServiceFilter {
+	return append([]ServiceFilter{
+		{KeyServiceNamespace, c.Fields.ServiceNamespace},
+		{KeyLanguage, c.Fields.Language},
+	}, c.ServiceFilters...)
 }
 
 // Backends holds base URLs. An empty URL disables that signal.
@@ -37,6 +69,9 @@ type Fields struct {
 	Version        []string `yaml:"version"`
 	// Namespace groups the sources that only send logs, such as Kubernetes workloads.
 	Namespace []string `yaml:"namespace"`
+	// ServiceNamespace is the group of services that a service belongs to.
+	ServiceNamespace []string `yaml:"service_namespace"`
+	Language         []string `yaml:"language"`
 }
 
 type Metrics struct {
@@ -58,6 +93,9 @@ func Default() Config {
 			Environment:    []string{"deployment.environment.name", "deployment.environment", "environment", "env"},
 			Version:        []string{"service.version", "service_version", "version"},
 			Namespace:      []string{"k8s.namespace.name", "kubernetes.namespace_name", "namespace"},
+
+			ServiceNamespace: []string{"service.namespace", "service_namespace"},
+			Language:         []string{"telemetry.sdk.language"},
 		},
 		Metrics: Metrics{
 			DurationHistogram: "http_server_request_duration_seconds",
@@ -87,6 +125,19 @@ func parse(b []byte) (Config, error) {
 }
 
 func (c Config) validate() error {
+	seen := slices.Clone(reservedKeys)
+	for _, f := range c.ServiceFilters {
+		if !filterKey.MatchString(f.Key) {
+			return fmt.Errorf("service_filters: key %q must be lower case letters, digits and dashes, starting with a letter", f.Key)
+		}
+		if slices.Contains(seen, f.Key) {
+			return fmt.Errorf("service_filters: key %q is already in use", f.Key)
+		}
+		if len(f.Fields) == 0 || slices.Contains(f.Fields, "") {
+			return fmt.Errorf("service_filters: %q needs the names of its fields", f.Key)
+		}
+		seen = append(seen, f.Key)
+	}
 	if c.Backends == (Backends{}) {
 		return errors.New("configure at least one of backends.metrics, backends.logs and backends.traces")
 	}
