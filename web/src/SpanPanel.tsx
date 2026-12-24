@@ -8,7 +8,6 @@ import { ChildSpans, SpanDetails, SpanMeta } from "./Span";
 import { useTrace } from "./TracePage";
 import { Dot, icon, LinkButton, Notice } from "./ui";
 
-/** The details of a span in the Traces explorer. The rest of its trace is loaded for context. */
 export function SpanPanel({ row, width, onWidth, onClose, onStep, onFilter }: PanelProps & { row: SpanRow }) {
   const { data, error, waiting } = useTrace(row.traceId);
   const [picked, setPicked] = useState(row.spanId);

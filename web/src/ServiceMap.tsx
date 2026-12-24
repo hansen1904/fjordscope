@@ -8,11 +8,9 @@ import { Notice, Page, PROBLEM } from "./ui";
 
 const NODE = { w: 170, h: 52, gapX: 90, gapY: 24 };
 
-/** Places each service one column to the right of its furthest caller. */
 export function columns(edges: Edge[]): Map<string, number> {
   const col = new Map<string, number>();
   for (const e of edges) col.set(e.parent, 0).set(e.child, 0);
-  // The limit stops services that call each other from moving right forever.
   for (let i = 0; i < col.size; i++) {
     let moved = false;
     for (const e of edges) {
@@ -82,7 +80,6 @@ function MapView() {
               );
             })}
           {[...place].map(([name, p]) => {
-            // The worst environment decides when several are shown.
             const s = services.get(name)?.toSorted((a, b) => (b.errorRatio ?? 0) - (a.errorRatio ?? 0))[0];
             const state = health(s?.errorRatio ?? null);
             const numbers = s?.rate == null ? "no metrics" : `${rate(s.rate)} · ${percent(s.errorRatio ?? 0)} errors`;

@@ -45,7 +45,6 @@ const list = (o: Record<string, string>) =>
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, value]) => ({ key, value }));
 
-/** The exception fields shared by span events and logs. */
 export function Exception({ from, fallback }: { from: Record<string, string>; fallback?: string }) {
   const type = from["exception.type"] ?? "";
   const message = from["exception.message"] ?? "";
@@ -162,7 +161,6 @@ export function SpanDetails({ trace, logs, span, onSelect, children, tab, onTab 
   );
 }
 
-/** Follows failed children down to the span where an error came from. */
 export function errorOrigin(spans: Span[], from: Span): Span | undefined {
   let at = from;
   for (let i = 0; i < spans.length && !at.errorStart; i++) {
@@ -181,7 +179,6 @@ function timeline(logs: Log[], spans: Span[]): Entry[] {
   return out.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
 }
 
-/** Logs without a span ID belong to a span when its service wrote them while it ran. */
 function belongsTo(e: Entry, span: Span): boolean {
   if (e.event) return e.span === span;
   if (e.log!.spanId) return e.log!.spanId === span.id;
@@ -257,7 +254,6 @@ function TimelineRow({ entry: { time, service, log, event } }: { entry: Entry })
   );
 }
 
-/** The calls made by a span, on its own time scale. */
 export function ChildSpans({ trace, span, onSelect }: { trace: Trace; span: Span; onSelect: (s: Span) => void }) {
   const slot = useSlot();
   const children = trace.spans.filter((s) => s.parentId === span.id);

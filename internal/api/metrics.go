@@ -19,7 +19,6 @@ type Point struct {
 
 var invalidLabelChar = regexp.MustCompile(`[^a-zA-Z0-9_]`)
 
-// labelNames turns field names into valid Prometheus label names.
 func labelNames(fields []string) []string {
 	out := []string{}
 	for _, f := range fields {
@@ -32,8 +31,6 @@ func labelNames(fields []string) []string {
 
 func (s *Server) labels() []string { return labelNames(s.cfg.Fields.Service) }
 
-// selector builds {label1="service" or label2="service"} for one environment,
-// with extra added to every alternative. An empty service means every service.
 func (s *Server) selector(service, env, extra string) string {
 	equals := func(labels []string, value string) []string {
 		var out []string
@@ -118,7 +115,6 @@ func parseProm(body []byte) ([]sample, error) {
 	return out, nil
 }
 
-// firstField returns the first non-empty value among names.
 func firstField(fields map[string]string, names []string) string {
 	for _, n := range names {
 		if v := fields[n]; v != "" {

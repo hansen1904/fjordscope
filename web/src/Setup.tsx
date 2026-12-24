@@ -19,7 +19,6 @@ const DATABASES = [
   ["traces", "VictoriaTraces"],
 ] as const;
 
-/** Shown while no service has sent anything. Fjordscope only reads, so data goes to the databases. */
 export function Setup() {
   const { refresh, end } = useTime();
   const status = useApi<Status>(`/api/status?at=${end}`);

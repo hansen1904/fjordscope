@@ -1,7 +1,7 @@
 import { basename, extname } from "node:path";
 import { parseSync } from "vite";
 
-export type Comment = { line: number; endLine: number; text: string };
+export type Comment = { line: number; text: string };
 
 type Token = { start: number; end: number; comment: boolean };
 
@@ -64,17 +64,8 @@ export function findComments(path: string, source: string): Comment[] {
     .filter((token) => token.comment)
     .map(({ start, end }) => ({
       line: lineAt(start),
-      endLine: lineAt(end),
       text: source.slice(start, end),
     }))
     .filter(({ line, text }) =>
       !allowed.some((pattern) => pattern.test(text)) && !pinnedAction.test(lines[line - 1] ?? ""));
-}
-
-export function addedLines(diff: string): Set<number> {
-  const added = new Set<number>();
-  for (const [, start, count] of diff.matchAll(/^@@ -\S+ \+(\d+)(?:,(\d+))? @@/gm)) {
-    for (let i = 0; i < Number(count ?? 1); i++) added.add(Number(start) + i);
-  }
-  return added;
 }

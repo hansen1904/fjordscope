@@ -20,7 +20,6 @@ const searchQuery = (params: URLSearchParams, time: string) => {
   return q.toString();
 };
 
-/** Identifies a row in a link. */
 const rowKey = (r: Row) => `${r.time}~${r.spanId}`;
 
 const COLLAPSED = "fjordscope.filters";
@@ -43,7 +42,6 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
   const rows = list.data?.rows ?? [];
   const sel = params.get("sel");
   const found = sel ? rows.findIndex((r) => rowKey(r) === sel) : -1;
-  // A row stays open after newer ones push it out of the list.
   const [kept, setKept] = useState<Row | null>(null);
   const selected = found >= 0 ? rows[found]! : kept && sel === rowKey(kept) ? kept : null;
   const select = (r: Row | null) => {
@@ -66,7 +64,6 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
     const f = formatFilter(field, value, exclude);
     if (!raw.includes(f)) setParams({ f: [...raw, f], sel: null });
   };
-  // With the panel open there is rarely room for both it and the filters.
   const narrow = innerWidth < (selected ? 1500 : 900);
   const unit = signal === "logs" ? "logs" : "spans";
   const total = histogram.data?.total;
@@ -151,7 +148,6 @@ function facetGroups(facets: Facet[], filters: ReturnType<typeof parseFilter>[],
     .toSorted((a, b) => rank(a) - rank(b))
     .map((f) => {
       const active = filters.filter((x) => x.field === f.field && !x.exclude).map((x) => x.value);
-      // Keep chosen values visible, even when nothing matches them any more.
       const gone = active.filter((a) => !f.values.some((v) => v.value === a)).map((value) => ({ value, count: 0 }));
       return {
         key: f.field,
@@ -238,7 +234,6 @@ function SearchBar({ ref, signal, facets, onAdd }: SearchProps) {
 function AddFilter({ facets, onDone }: { facets: Facet[]; onDone: (field: string, value: string) => void }) {
   const [field, setField] = useState("");
   const [value, setValue] = useState("");
-  // People type the name they see, which can be shorter than the stored one.
   const facet = facets.find((f) => fieldLabel(f.field) === field || f.field === field);
   return (
     <form

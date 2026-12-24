@@ -1,5 +1,3 @@
-# One endpoint for everything. Agents write to /<signal>/insert/...,
-# Fjordscope reads from /<signal>/select/...
 unauthorized_user:
   url_map:
     - src_paths: ["/metrics/(select|insert)/.*"]

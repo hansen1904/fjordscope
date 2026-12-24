@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addedLines, findComments } from "./comments.ts";
+import { findComments } from "./comments.ts";
 
 const texts = (path: string, source: string) => findComments(path, source).map(({ text }) => text);
 
@@ -47,11 +47,6 @@ test("leaves documentation and the example configuration alone", () => {
   assert.deepEqual(texts("fjordscope.example.yml", "# Explained"), []);
 });
 
-test("gives the lines a comment covers", () => {
-  assert.deepEqual(findComments("a.css", "a {}\n/* one\ntwo */"), [{ line: 2, endLine: 3, text: "/* one\ntwo */" }]);
-});
-
-test("reads the added lines of a diff", () => {
-  const diff = "@@ -1 +1,2 @@\n+a\n+b\n@@ -5,2 +6,0 @@\n-c\n-d\n@@ -9,0 +8 @@ func\n+e\n";
-  assert.deepEqual([...addedLines(diff)], [1, 2, 8]);
+test("gives the line where a comment starts", () => {
+  assert.deepEqual(findComments("a.css", "a {}\n/* one\ntwo */"), [{ line: 2, text: "/* one\ntwo */" }]);
 });
