@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 export type Route = { path: string[]; params: URLSearchParams };
 
 /** Parameters that follow the user from page to page. */
-const GLOBAL = ["env", "range", "from", "to", "live"];
+const GLOBAL = ["env", "range", "from", "to", "live", "tz"];
 
 const subscribe = (fn: () => void) => {
   addEventListener("hashchange", fn);
@@ -29,6 +29,12 @@ function safeDecode(s: string): string {
 
 const build = (path: string[], q: URLSearchParams) =>
   `#/${path.map(encodeURIComponent).join("/")}${q.size ? `?${q}` : ""}`;
+
+/**
+ * The parameters as they are right now. A component sees a change only once
+ * the browser reports it, so handlers that run in quick succession read this.
+ */
+export const currentParams = () => parse(location.hash).params;
 
 /** Link to another page. The environment and time range are kept, unless params sets them. */
 export function href(path: string[], params: Record<string, string | string[]> = {}): string {

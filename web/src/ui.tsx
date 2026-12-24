@@ -1,12 +1,10 @@
 import { type AnchorHTMLAttributes, type ReactNode, useEffect, useState } from "react";
 import { Button, EnvironmentSelect, ENV_NOT_SET, icons, StatusBadge } from "./ds";
-import { percent } from "./format";
+import { health, type Health, percent } from "./format";
 import { slotColor, useNames, useSlot } from "./names";
 import { href, setParams } from "./route";
 import { span, TimeControls, useTime } from "./time";
 
-/** Above this share of failed requests, a number is shown as a problem. */
-export const BAD = 0.05;
 
 export const icon = (Icon: (typeof icons)[keyof typeof icons], size = 14) => <Icon size={size} strokeWidth={1.75} aria-hidden="true" />;
 
@@ -98,9 +96,10 @@ export function Dot({ service }: { service: string }) {
   return <i className="dot" style={{ background: slotColor(slot(service)) }} aria-hidden="true" />;
 }
 
-export const ServiceName = ({ name, link }: { name: string; link?: boolean }) => (
+/** A service's name. The dot gives its colour in charts, so leave it out where there are none. */
+export const ServiceName = ({ name, link, dot = true }: { name: string; link?: boolean; dot?: boolean }) => (
   <span className="svc">
-    <Dot service={name} />
+    {dot && <Dot service={name} />}
     {link ? <a href={href(["services", name])}>{name}</a> : <span>{name || "unknown service"}</span>}
   </span>
 );
@@ -123,8 +122,12 @@ export function Notice({ tone = "warn", children, end }: { tone?: "error" | "war
   );
 }
 
+/** The class that colours a problem by how bad it is. */
+export const PROBLEM: Partial<Record<Health, string>> = { critical: "bad", warning: "warned" };
+export const problemIcon = (errorRatio: number, size?: number) => icon(health(errorRatio) === "critical" ? icons.CircleX : icons.TriangleAlert, size);
+
 export const ErrorRate = ({ value }: { value: number | null }) =>
-  value === null ? <>–</> : value >= BAD ? <strong className="bad">{icon(icons.CircleX, 12)} {percent(value)}</strong> : <>{percent(value)}</>;
+  value === null ? <>–</> : PROBLEM[health(value)] ? <strong className={PROBLEM[health(value)]}>{problemIcon(value, 12)} {percent(value)}</strong> : <>{percent(value)}</>;
 
 export const Card = ({ title, note, end, children, className = "" }: { title?: ReactNode; note?: ReactNode; end?: ReactNode; children: ReactNode; className?: string }) => (
   <section className={`card ${className}`}>

@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Config, type Facet, type Histogram, type Log, type SpanRow, useApi } from "./api";
-import { Button, Checkbox, FilterChip, type FilterGroup, FilterList, icons, Input, Kbd, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
+import { Button, Checkbox, FilterChip, type FilterGroup, FilterList, icons, Input, Kbd, sameDay, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
 import { fieldLabel, formatFilter, parseFilter, valueLabel } from "./fields";
 import { clock, count, dateTime, duration } from "./format";
 import { LogPanel } from "./LogPanel";
@@ -279,7 +279,7 @@ function Rows({ signal, rows, selected, onSelect, slowest, showService, showEnvi
   useEffect(() => {
     if (selected >= 0) body.current?.rows[selected]?.scrollIntoView({ block: "nearest" });
   }, [selected]);
-  const dates = new Date(start * 1000).toDateString() !== new Date(end * 1000).toDateString();
+  const dates = !sameDay(start * 1000, end * 1000);
   const at = (t: string) => (dates ? dateTime : clock)(new Date(t), true);
   const top = Math.max(1, ...rows.map((r) => ("durationUs" in r ? r.durationUs : 0)));
   const head = (label: ReactNode, width?: number, more = {}) => (

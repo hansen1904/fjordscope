@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 
 export type Config = { metrics: boolean; logs: boolean; traces: boolean; environmentLabels: string[] };
-export type Names = { services: string[]; environments: string[]; notSet: boolean; warnings: string[] };
+/** Every service, and those that send more than logs, which get a colour each. */
+export type Names = { services: string[]; instrumented: string[]; environments: string[]; notSet: boolean; warnings: string[] };
 export type Status = Record<"metrics" | "logs" | "traces", "connected" | "failed" | "off">;
 export type Service = {
   name: string;
@@ -13,6 +14,10 @@ export type Service = {
   errorTrend: (number | null)[] | null;
   p95Trend: (number | null)[] | null;
   signals: string[];
+  /** Sends traces, request metrics or logs from an OpenTelemetry SDK. */
+  instrumented: boolean;
+  /** Where its logs come from, such as a Kubernetes namespace. */
+  namespace: string;
 };
 export type Point = { t: number; v: number };
 export type Metrics = {

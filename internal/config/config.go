@@ -35,6 +35,8 @@ type Fields struct {
 	SeverityNumber []string `yaml:"severity_number"`
 	Environment    []string `yaml:"environment"`
 	Version        []string `yaml:"version"`
+	// Namespace groups the sources that only send logs, such as Kubernetes workloads.
+	Namespace []string `yaml:"namespace"`
 }
 
 type Metrics struct {
@@ -55,6 +57,7 @@ func Default() Config {
 			SeverityNumber: []string{"severity_number"},
 			Environment:    []string{"deployment.environment.name", "deployment.environment", "environment", "env"},
 			Version:        []string{"service.version", "service_version", "version"},
+			Namespace:      []string{"k8s.namespace.name", "kubernetes.namespace_name", "namespace"},
 		},
 		Metrics: Metrics{
 			DurationHistogram: "http_server_request_duration_seconds",

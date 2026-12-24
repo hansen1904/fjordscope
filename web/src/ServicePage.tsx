@@ -1,11 +1,11 @@
 import { useMemo, useState } from "react";
 import { type Config, type Dependency, type Edge, type Metrics, type Point, type Resource, useApi } from "./api";
 import { Button, icons, LineChart, type LineSeries, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
-import { count, duration, percent, rate, seconds } from "./format";
+import { count, duration, health, isProblem, percent, rate, seconds } from "./format";
 import { useNames, useSlot } from "./names";
 import { href } from "./route";
 import { span, useTime, zoomTo } from "./time";
-import { BAD, Card, Dot, ErrorRate, icon, LinkButton, Notice, Page, ServiceName } from "./ui";
+import { Card, ErrorRate, icon, LinkButton, Notice, Page, PROBLEM, problemIcon, ServiceName } from "./ui";
 
 const GREY = 8;
 
@@ -45,7 +45,7 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
   const releases = metrics.data?.releases ?? [];
   const version = releases.at(-1)?.version;
   const calls = dependencies.data?.dependencies ?? [];
-  const culprit = calls.filter((d) => d.errorRatio >= BAD).toSorted((a, b) => b.errorRatio - a.errorRatio)[0];
+  const culprit = calls.filter((d) => isProblem(d.errorRatio)).toSorted((a, b) => b.errorRatio - a.errorRatio)[0];
   const callers = (map.data?.edges ?? []).filter((e) => e.child === name && e.parent !== name).toSorted((a, b) => b.callCount - a.callCount);
   const f = `service=${name}`;
 
@@ -72,13 +72,12 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
     <LineChart {...chart} title={title} formatValue={format} legendPosition="head" series={series ?? [{ name: title, values: data!.values[i]!, colorIndex: slot }]} />
   );
   const range = selection && { from: String(Math.floor(selection[0] / 1000)), to: String(Math.ceil(selection[1] / 1000)), live: [] as string[] };
-  const bad = (only?.errorRatio ?? 0) >= BAD;
   const series = metrics.data?.series;
-  const stat = (label: string, value: string, note: string, problem = false) => (
-    <div className={`card stat ${problem ? "is-bad" : ""}`}>
+  const stat = (label: string, value: string, note: string, errorRatio: number | null = null) => (
+    <div className={`card stat ${isProblem(errorRatio) ? `is-${PROBLEM[health(errorRatio)]}` : ""}`}>
       <span className="muted">{label}</span>
-      <strong className={problem ? "bad" : ""}>
-        {problem && icon(icons.CircleX, 16)} {value}
+      <strong className={PROBLEM[health(errorRatio)] ?? ""}>
+        {isProblem(errorRatio) && problemIcon(errorRatio!, 16)} {value}
       </strong>
       <span className="muted">{note}</span>
     </div>
@@ -88,7 +87,7 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
       env
       title={
         <>
-          <a href={href(["services"])}>Services</a> <span className="slash">/</span> <Dot service={name} /> {name}{" "}
+          <a href={href(["services"])}>Services</a> <span className="slash">/</span> {name}{" "}
           {version && <span className="muted version">{version}</span>}
         </>
       }
@@ -97,7 +96,7 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
         {config.metrics && (
           <>
             {stat("Requests", rows.some((r) => r.rate !== null) ? rate(rows.reduce((n, r) => n + (r.rate ?? 0), 0)) : "–", rows.length > 1 ? "all environments" : "average")}
-            {stat("Error rate", only?.errorRatio == null ? "–" : percent(only.errorRatio), rows.length > 1 ? "choose an environment" : "of requests", bad)}
+            {stat("Error rate", only?.errorRatio == null ? "–" : percent(only.errorRatio), rows.length > 1 ? "choose an environment" : "of requests", only?.errorRatio)}
             {stat(
               "p95 latency",
               only?.p95 == null ? "–" : seconds(only.p95),
@@ -107,8 +106,8 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
         )}
         <div className="card stat">
           {culprit ? (
-            <span className="bad">
-              {icon(icons.CircleX)} <b>{percent(culprit.errorRatio)} of calls to <code>{culprit.name}</code> fail</b>
+            <span className={PROBLEM[health(culprit.errorRatio)]}>
+              {problemIcon(culprit.errorRatio)} <b>{percent(culprit.errorRatio)} of calls to <code>{culprit.name}</code> fail</b>
             </span>
           ) : (
             <span className="muted">Look closer</span>

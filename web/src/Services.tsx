@@ -1,12 +1,13 @@
-import { useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Service, useApi } from "./api";
-import { icons, Input, Select, Sparkline, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
-import { percent, rate, seconds } from "./format";
+import { Button, FilterChip, type FilterGroup, FilterList, icons, Select, Sparkline, Tab, TabList, TabPanel, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs } from "./ds";
+import { CRITICAL, HEALTH, health, isProblem, percent, rate, seconds, WARNING } from "./format";
 import { useNames } from "./names";
-import { href } from "./route";
+import { currentParams, href, setParams, useRoute } from "./route";
+import { facetCounts, joinEnvironment, type Key, KEYS, matches, parseQuery, splitEnvironment, splitTyping, suggest, termOf, toggleTerm, valuesOf } from "./serviceQuery";
 import { Setup } from "./Setup";
 import { useTime } from "./time";
-import { BAD, ErrorRate, icon, Notice, Page, ServiceName } from "./ui";
+import { ErrorRate, icon, Notice, Page, ServiceName } from "./ui";
 
 type Sort = "problems" | "name" | "rate" | "errorRatio" | "p95";
 const SORTS: { value: Sort; label: string }[] = [
@@ -17,8 +18,6 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: "p95", label: "Slowest" },
 ];
 
-export const isBad = (s: Pick<Service, "errorRatio">) => (s.errorRatio ?? 0) >= BAD;
-
 export function useServices() {
   const time = useTime();
   return useApi<{ services: Service[]; warnings: string[] }>(`/api/services?${time.query}`);
@@ -28,8 +27,9 @@ function compare(sort: Sort) {
   const byName = (a: Service, b: Service) => a.name.localeCompare(b.name) || a.environment.localeCompare(b.environment);
   return (a: Service, b: Service) => {
     if (sort === "problems") {
-      if (isBad(a) !== isBad(b)) return isBad(a) ? -1 : 1;
-      return isBad(a) ? b.errorRatio! - a.errorRatio! || byName(a, b) : byName(a, b);
+      const [x, y] = [isProblem(a.errorRatio), isProblem(b.errorRatio)];
+      if (x !== y) return x ? -1 : 1;
+      return x ? b.errorRatio! - a.errorRatio! || byName(a, b) : byName(a, b);
     }
     return sort === "name" ? byName(a, b) : (b[sort] ?? -1) - (a[sort] ?? -1) || byName(a, b);
   };
@@ -41,15 +41,47 @@ function trendText(what: string, values: (number | null)[], format: (v: number) 
   return known.length ? `${what} over time, from ${format(known[0]!)} to ${format(known.at(-1)!)}` : `${what} over time, no data`;
 }
 
+/** Log-only sources by namespace, then name. Those without one come last. */
+function byNamespace(a: Service, b: Service) {
+  if (!a.namespace !== !b.namespace) return a.namespace ? -1 : 1;
+  return a.namespace.localeCompare(b.namespace) || a.name.localeCompare(b.name) || a.environment.localeCompare(b.environment);
+}
+
+const COLLAPSED = "fjordscope.service-filters";
+const TITLES: Record<Key, string> = { env: "env", namespace: "namespace", health: "health", signal: "signal", service: "service" };
+/** Shown instead of the value. By key, as a namespace can also be called metrics. */
+const LABELS: Record<Key, Record<string, string>> = {
+  env: { "not-set": "not set" },
+  namespace: { none: "not set" },
+  health: { critical: "Critical", warning: "Warning", ok: "OK", unknown: "Unknown" },
+  signal: { metrics: "request metrics" },
+  service: {},
+};
+const HINTS: Partial<Record<Key, string>> = { env: "One at a time, for every page", health: "Based on the error rate" };
+const TONES: Record<string, "error" | "warn"> = { critical: "error", warning: "warn" };
+const worstFirst = <T extends { value: string }>(values: T[]) => values.toSorted((a, b) => HEALTH.findIndex((h) => h === a.value) - HEALTH.findIndex((h) => h === b.value));
+/** The filters shown for each tab. Sources with only logs have no health or signals to choose from. */
+const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "health", "signal", "namespace"], logs: ["env", "namespace"] };
+
 export function ServiceList() {
-  const { data, error } = useServices();
+  const time = useTime();
+  // Every environment, so the env filter can count them all.
+  const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}`);
   const { names } = useNames();
-  const [find, setFind] = useState("");
+  const { params } = useRoute();
   const [sort, setSort] = useState<Sort>("problems");
+  const [folded, setFolded] = useState<boolean | null>(null);
+  const tab = params.get("show") === "logs" ? "logs" : "services";
+  const rest = params.get("q") ?? "";
+  const query = parseQuery(joinEnvironment(time.env, rest));
   const all = data?.services ?? [];
-  const rows = all.filter((s) => s.name.toLowerCase().includes(find.trim().toLowerCase())).sort(compare(sort));
+  const kind = (t: string) => all.filter((s) => s.instrumented === (t === "services"));
+  const found = (t: string) => kind(t).filter((s) => matches(s, query));
+  const rows = found("services").sort(compare(sort));
   const distinct = (list: Service[]) => new Set(list.map((s) => s.name)).size;
-  const bad = distinct(all.filter(isBad));
+  // A service counts once, under its worst environment.
+  const critical = new Set(rows.filter((s) => health(s.errorRatio) === "critical").map((s) => s.name));
+  const warning = new Set(rows.filter((s) => health(s.errorRatio) === "warning" && !critical.has(s.name)).map((s) => s.name));
   if (data && names && !names.services.length && !data.warnings.length) {
     return (
       <Page env title="Services">
@@ -57,74 +89,337 @@ export function ServiceList() {
       </Page>
     );
   }
-  const trend = (s: Service, label: string, values: (number | null)[] | null, format: (v: number) => string, problem = false) =>
-    values ? <Sparkline values={values} tone={problem ? "error" : "neutral"} aria-label={`${s.name}: ${trendText(label, values, format)}`} /> : null;
+  const toggle = (key: string, value: string) => {
+    const env = splitEnvironment(`env:${value}`).env;
+    if (key === "env") setParams({ env: env === time.env ? null : env });
+    else setParams({ q: toggleTerm(rest, key as Key, value) || null });
+  };
+  const groups: FilterGroup[] = GROUPS[tab].map((key) => {
+    const chosen = query.terms.filter((t) => t.key === key && !t.exclude).map((t) => t.value);
+    const counts = facetCounts(kind(tab), query, key);
+    // Keep chosen values visible, even when nothing matches them any more.
+    const gone = chosen.filter((c) => !counts.some((v) => v.value === c)).map((value) => ({ value, count: 0 }));
+    return {
+      key,
+      title: TITLES[key],
+      hint: HINTS[key],
+      values: (key === "health" ? worstFirst([...counts, ...gone]) : [...counts, ...gone]).map((v) => ({
+        ...v,
+        label: LABELS[key][v.value] ?? v.value,
+        checked: chosen.includes(v.value),
+        tone: key === "health" ? TONES[v.value] : undefined,
+        mono: key === "env" || key === "namespace",
+      })),
+    };
+  });
+  const trend = (s: Service, label: string, values: (number | null)[] | null, format: (v: number) => string, tone?: "error" | "warn") =>
+    values ? <Sparkline values={values} tone={tone ?? "neutral"} aria-label={`${s.name}: ${trendText(label, values, format)}`} /> : null;
+  const searching = query.terms.length + query.words.length > 0;
+  const clear = searching && (
+    <Button size="sm" onClick={() => setParams({ q: null, env: null })}>
+      Clear search
+    </Button>
+  );
   return (
     <Page env title="Services">
       {error && <Notice tone="error">{error}</Notice>}
       {data?.warnings.map((w) => <Notice key={w}>{w}</Notice>)}
-      <div className="toolbar">
-        <Input icon={icon(icons.Search)} placeholder="Filter services" aria-label="Filter services" value={find} onChange={(e) => setFind(e.target.value)} />
-        {data && (
-          <span className="muted">
-            {distinct(all)} {distinct(all) === 1 ? "service" : "services"}
-            {bad > 0 && (
-              <>
-                {" "}
-                · <b className="bad">{bad} with many errors</b>
-              </>
+      <div className="explorer-body">
+        <FilterList
+          groups={groups}
+          onToggle={toggle}
+          collapsed={folded ?? (localStorage.getItem(COLLAPSED) === "1" || innerWidth < 900)}
+          onCollapsedChange={(c) => {
+            setFolded(c);
+            localStorage.setItem(COLLAPSED, c ? "1" : "0");
+          }}
+        />
+        <div className="results">
+          <ServiceSearch env={time.env} rest={rest} rows={kind(tab)} known={all} />
+          {query.unknown.length > 0 && (
+            <Notice tone="info">
+              Unknown {query.unknown.length === 1 ? "key" : "keys"} {query.unknown.join(", ")}. Search by {KEYS.join(", ")}, or type words to find names.
+            </Notice>
+          )}
+          <Tabs value={tab} onValueChange={(v) => setParams({ show: v === "logs" ? "logs" : null })}>
+            <TabList aria-label="What to list">
+              <Tab value="services" count={data ? distinct(found("services")) : undefined}>
+                Services
+              </Tab>
+              <Tab value="logs" count={data ? distinct(found("logs")) : undefined}>
+                Only logs
+              </Tab>
+            </TabList>
+            {tab === "services" && (
+              <div className="toolbar">
+                {critical.size > 0 && <b className="bad">{critical.size} critical</b>}
+                {warning.size > 0 && <b className="warned">{warning.size} warning</b>}
+                <span className="end muted">Sort</span>
+                <Select width={184} aria-label="Sort" options={SORTS} value={sort} onValueChange={(v) => setSort(v as Sort)} />
+              </div>
             )}
-          </span>
-        )}
-        <span className="end muted">Sort</span>
-        <Select width={184} aria-label="Sort" options={SORTS} value={sort} onValueChange={(v) => setSort(v as Sort)} />
+            <TabPanel value="logs">
+              <LogSources rows={found("logs").sort(byNamespace)} clear={clear} loaded={!!data} />
+            </TabPanel>
+            <TabPanel value="services">
+              <div className="card scroll">
+                <Table density="summary" className="services">
+                  <TableHead>
+                    <TableHeaderCell className="grow">Service</TableHeaderCell>
+                    <TableHeaderCell>Environment</TableHeaderCell>
+                    <TableHeaderCell numeric>Requests</TableHeaderCell>
+                    <TableHeaderCell numeric>Error rate</TableHeaderCell>
+                    <TableHeaderCell numeric>p95 latency</TableHeaderCell>
+                  </TableHead>
+                  <TableBody>
+                    {rows.map((s) => {
+                      const link = href(["services", s.name], s.environment ? { env: s.environment } : {});
+                      return (
+                        <TableRow key={`${s.name}/${s.environment}`} className={isProblem(s.errorRatio) ? "is-top" : ""} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = link)}>
+                          <TableCell truncate>
+                            <a className="plain" href={link}>
+                              <ServiceName name={s.name} dot={false} />
+                            </a>
+                          </TableCell>
+                          <TableCell muted>{s.environment || "not set"}</TableCell>
+                          <TableCell numeric>
+                            <span className="with-trend">
+                              {s.rate === null ? "–" : rate(s.rate)}
+                              {trend(s, "Requests", s.rateTrend, rate)}
+                            </span>
+                          </TableCell>
+                          <TableCell numeric>
+                            <span className="with-trend">
+                              <ErrorRate value={s.errorRatio} />
+                              {trend(s, "Error rate", s.errorTrend, percent, TONES[health(s.errorRatio)])}
+                            </span>
+                          </TableCell>
+                          <TableCell numeric>
+                            <span className="with-trend">
+                              {s.p95 === null ? "–" : seconds(s.p95)}
+                              {trend(s, "p95 latency", s.p95Trend, seconds)}
+                            </span>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+                {data && !rows.length && (
+                  <p className="empty center">
+                    {searching ? "No service matches the search." : kind("logs").length ? "No service sends traces or request metrics here. The other sources only have logs." : "No services in this time range."}
+                    {clear}
+                  </p>
+                )}
+              </div>
+            </TabPanel>
+          </Tabs>
+        </div>
       </div>
-      <div className="card scroll">
-        <Table density="summary" className="services">
-          <TableHead>
-            <TableHeaderCell className="grow">Service</TableHeaderCell>
-            <TableHeaderCell>Environment</TableHeaderCell>
-            <TableHeaderCell numeric>Requests</TableHeaderCell>
-            <TableHeaderCell numeric>Error rate</TableHeaderCell>
-            <TableHeaderCell numeric>p95 latency</TableHeaderCell>
-          </TableHead>
-          <TableBody>
-            {rows.map((s) => {
-              const link = href(["services", s.name], s.environment ? { env: s.environment } : {});
-              return (
-                <TableRow key={`${s.name}/${s.environment}`} className={isBad(s) ? "is-top" : ""} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = link)}>
-                  <TableCell truncate>
-                    <a className="plain" href={link}>
-                      <ServiceName name={s.name} />
-                    </a>
-                  </TableCell>
-                  <TableCell muted>{s.environment || "not set"}</TableCell>
-                  <TableCell numeric>
-                    <span className="with-trend">
-                      {s.rate === null ? "–" : rate(s.rate)}
-                      {trend(s, "Requests", s.rateTrend, rate)}
-                    </span>
-                  </TableCell>
-                  <TableCell numeric>
-                    <span className="with-trend">
-                      <ErrorRate value={s.errorRatio} />
-                      {trend(s, "Error rate", s.errorTrend, percent, isBad(s))}
-                    </span>
-                  </TableCell>
-                  <TableCell numeric>
-                    <span className="with-trend">
-                      {s.p95 === null ? "–" : seconds(s.p95)}
-                      {trend(s, "p95 latency", s.p95Trend, seconds)}
-                    </span>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-        {data && !rows.length && <p className="empty center">{find ? "No service matches." : "No services in this environment and time range."}</p>}
-      </div>
-      <p className="muted hint">Error rates of {percent(BAD)} or more are marked. Services without numbers send logs or traces, but no request metrics.</p>
+      <p className="muted hint">
+        {tab === "logs"
+          ? "These only have logs, collected from their output, such as Kubernetes workloads. Services that send traces, request metrics or logs from an OpenTelemetry SDK are listed under Services."
+          : `Services send traces, request metrics or logs from an OpenTelemetry SDK. Their health is a warning from an error rate of ${percent(WARNING)} and critical from ${percent(CRITICAL)}. It is unknown for services that send no request metrics.`}
+      </p>
     </Page>
+  );
+}
+
+function LogSources({ rows, clear, loaded }: { rows: Service[]; clear: ReactNode; loaded: boolean }) {
+  return (
+    <div className="card scroll">
+      <Table density="summary" className="services sources">
+        <TableHead>
+          <TableHeaderCell className="grow">Name</TableHeaderCell>
+          <TableHeaderCell>Namespace</TableHeaderCell>
+          <TableHeaderCell>Environment</TableHeaderCell>
+          <TableHeaderCell className="link-column">Logs</TableHeaderCell>
+        </TableHead>
+        <TableBody>
+          {rows.map((s) => {
+            const logs = href(["logs"], { f: `service=${s.name}`, ...(s.environment ? { env: s.environment } : {}) });
+            return (
+              <TableRow key={`${s.name}/${s.environment}`} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = logs)}>
+                <TableCell truncate>
+                  <ServiceName name={s.name} dot={false} />
+                </TableCell>
+                <TableCell muted truncate>
+                  {s.namespace || "–"}
+                </TableCell>
+                <TableCell muted>{s.environment || "not set"}</TableCell>
+                <TableCell className="link-column">
+                  <a className="fs-btn fs-btn-ghost fs-btn-sm" href={logs} aria-label={`View logs of ${s.name}`}>
+                    {icon(icons.ScrollText, 12)} View logs
+                  </a>
+                </TableCell>
+              </TableRow>
+            );
+          })}
+        </TableBody>
+      </Table>
+      {loaded && !rows.length && (
+        <p className="empty center">
+          {clear ? "Nothing matches the search." : "Every source in this time range sends more than logs."}
+          {clear}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The values that always exist, whether or not any row has them now. */
+const FIXED: Partial<Record<Key, string[]>> = { health: [...HEALTH], signal: ["metrics", "traces", "logs"] };
+const KEY_HINTS: Record<Key, string> = {
+  env: "environment, for every page",
+  namespace: "where it runs",
+  health: "critical, warning, ok or unknown",
+  signal: "metrics, traces or logs",
+  service: "exact name",
+};
+
+/**
+ * The search box. Finished terms show as boxes, so a typo shows at once:
+ * a term with an unknown value is marked. The environment shows as an env:
+ * box, though it lives in its own place in the URL, shared by every page.
+ */
+function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; rows: Service[]; known: Service[] }) {
+  const [text, setText] = useState(() => (rest.split(" ").filter((t) => t && !termOf(t)).join(" ")));
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(-1);
+  const input = useRef<HTMLInputElement>(null);
+  const tokens = (t: string) => t.split(/\s+/).filter(Boolean);
+  const typed = tokens(text);
+  const boxes = tokens(joinEnvironment(env, rest)).filter((t) => termOf(t) && !typed.includes(t));
+  const typing = /\s$/.test(text) ? "" : (typed.at(-1) ?? "");
+  const suggestions = open ? suggest(typing, rows, parseQuery(joinEnvironment(env, rest))) : [];
+  const listId = "service-suggestions";
+
+  // Follow changes made elsewhere, such as a click on a filter, but keep what
+  // is being typed while the URL still has it.
+  useEffect(() => {
+    setText((t) => {
+      const last = /\s$/.test(t) ? null : t.split(/\s+/).at(-1);
+      const kept = t.split(/\s+/).filter(Boolean).every((x) => rest.split(" ").includes(x) || x === last || termOf(x)?.key === "env");
+      return kept ? t : rest.split(" ").filter((x) => x && !termOf(x)).join(" ");
+    });
+  }, [rest]);
+
+  /** The URL as it is now, with the boxes it holds beside what is typed. */
+  const now = () => {
+    const p = currentParams();
+    const [e, r] = [p.get("env") ?? "", p.get("q") ?? ""];
+    return { env: e, rest: tokens(r), boxes: tokens(joinEnvironment(e, r)).filter((t) => termOf(t) && !typed.includes(t)) };
+  };
+  /** Puts the boxes and the text into the URL. A finished env: term sets the environment. */
+  const apply = (next: string, finished: string[] = []) => {
+    const all = [...now().boxes.filter((b) => termOf(b)?.key !== "env" || termOf(b)?.exclude), ...finished];
+    const envTerm = finished.map(termOf).filter((t) => t?.key === "env" && !t.exclude).at(-1);
+    // A word filters as it is typed. A term waits until it is finished.
+    const unfinished = /\s$/.test(next) ? "" : (tokens(next).at(-1) ?? "");
+    const live = tokens(next).filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude) && !(t === unfinished && t.includes(":")));
+    const q = [...new Set([...all.filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude)), ...live])].join(" ");
+    setText(next);
+    setParams({ q: q || null, ...(envTerm ? { env: splitEnvironment(`env:${envTerm.value}`).env } : {}) }, true);
+  };
+  const change = (value: string) => {
+    const done = splitTyping(value);
+    apply(done.text, done.terms);
+    setActive(-1);
+    setOpen(true);
+  };
+  const remove = (box: string) => {
+    if (box === joinEnvironment(now().env, "")) setParams({ env: null });
+    else setParams({ q: now().rest.filter((t) => t !== box).join(" ") || null });
+    input.current?.focus();
+  };
+  const flip = (box: string) => {
+    const t = termOf(box)!;
+    const flipped = `${t.exclude ? "" : "-"}${t.key}:${t.value}`;
+    if (t.key === "env" && !t.exclude) setParams({ env: null, q: [...now().rest, flipped].join(" ") });
+    else setParams({ q: now().rest.map((x) => (x === box ? flipped : x)).join(" ") || null });
+  };
+  const accept = (s: { text: string; value?: string }) => {
+    const before = typing ? text.slice(0, text.length - typing.length) : text;
+    change(before + s.text + (s.value === undefined ? "" : " "));
+    input.current?.focus();
+  };
+  const knows = (box: string) => {
+    const t = termOf(box)!;
+    return FIXED[t.key]?.includes(t.value) ?? known.some((r) => valuesOf(r, t.key).includes(t.value));
+  };
+  return (
+    <div className="search service-search">
+      <div className="fs-input is-mono service-search-box" onClick={() => input.current?.focus()}>
+        <span className="fs-input-icon">{icon(icons.Search)}</span>
+        {boxes.map((b) => {
+          const t = termOf(b)!;
+          const ok = knows(b);
+          return (
+            <span key={b} title={ok ? undefined : `No source in this time range has ${t.key} ${t.value}`}>
+              <FilterChip className={ok ? "is-term" : "is-term is-unknown"} field={t.key} value={t.value} exclude={t.exclude} onRemove={() => remove(b)} onClick={() => flip(b)} />
+            </span>
+          );
+        })}
+        <input
+          ref={input}
+          role="combobox"
+          aria-label="Search services"
+          aria-expanded={suggestions.length > 0}
+          aria-controls={suggestions.length ? listId : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={active >= 0 && suggestions[active] ? `${listId}-${active}` : undefined}
+          placeholder={boxes.length ? "" : "Search names, or filter: env:production namespace:portfolio health:critical"}
+          value={text}
+          onChange={(e) => change(e.target.value)}
+          onFocus={() => setOpen(true)}
+          onBlur={() => setOpen(false)}
+          onKeyDown={(e) => {
+            const pick = suggestions[active];
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setOpen(true);
+              const n = suggestions.length;
+              if (n) setActive((a) => (e.key === "ArrowDown" ? (a + 1) % n : (a - 1 + n) % n));
+            } else if ((e.key === "Enter" || e.key === "Tab") && pick) {
+              e.preventDefault();
+              accept(pick);
+            } else if (e.key === "Enter") {
+              change(text + " ");
+            } else if (e.key === "Escape") {
+              if (open) setOpen(false);
+              else input.current?.blur();
+            } else if (e.key === "Backspace" && !text && boxes.length) {
+              e.preventDefault();
+              const last = now().boxes.at(-1)!;
+              if (last === joinEnvironment(now().env, "")) setParams({ env: null });
+              setText(last);
+            }
+          }}
+        />
+      </div>
+      {suggestions.length > 0 && (
+        <ul role="listbox" id={listId} aria-label="Suggestions" className="fs-menu service-suggest">
+          {suggestions.map((s, i) => (
+            <li
+              key={s.text}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              className="fs-menu-item is-mono"
+              data-highlighted={i === active ? "" : undefined}
+              onMouseMove={() => i !== active && setActive(i)}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => accept(s)}
+            >
+              <span>
+                <span className="muted">{s.text.slice(0, s.text.indexOf(":") + 1)}</span>
+                {s.value}
+              </span>
+              <span className="fs-menu-hint">{s.value === undefined ? KEY_HINTS[s.key] : s.count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }

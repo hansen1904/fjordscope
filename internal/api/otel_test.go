@@ -80,10 +80,12 @@ func TestServices(t *testing.T) {
 		q := r.FormValue("query")
 		switch {
 		case strings.HasPrefix(q, "name:*"):
-			fmt.Fprintln(w, `{"resource_attr:service.name":"pay","resource_attr:deployment.environment.name":"prod","hits":"3"}`)
+			fmt.Fprintln(w, `{"resource_attr:service.name":"pay","resource_attr:deployment.environment.name":"prod","resource_attr:k8s.namespace.name":"payments","hits":"3"}`)
 		case strings.HasPrefix(q, "*"):
 			fmt.Fprintln(w, `{"app":"pay","env":"prod","hits":"3"}`)
-			fmt.Fprintln(w, `{"app":"cron","hits":"1"}`)
+			fmt.Fprintln(w, `{"app":"cron","k8s.namespace.name":"batch","hits":"1"}`)
+			fmt.Fprintln(w, `{"app":"cron","k8s.namespace.name":"jobs","hits":"4"}`)
+			fmt.Fprintln(w, `{"app":"mailer","telemetry.sdk.language":"go","hits":"2"}`)
 		default:
 			value := "8"
 			if strings.Contains(q, "status_code") {
@@ -91,7 +93,7 @@ func TestServices(t *testing.T) {
 			}
 			fmt.Fprintf(w, `{"data":{"result":[
 				{"metric":{"service_name":"pay","deployment_environment_name":"prod"},"value":[2000,"%s"]},
-				{"metric":{"job":"pay","env":"staging"},"value":[2000,"%s"]}]}}`, value, value)
+				{"metric":{"job":"pay","env":"staging","k8s_namespace_name":"payments-staging"},"value":[2000,"%s"]}]}}`, value, value)
 		}
 	}))
 	defer backend.Close()
@@ -109,25 +111,29 @@ func TestServices(t *testing.T) {
 	load("/api/services?start=1000&end=2000", &list)
 	var rows []string
 	for _, s := range list.Services {
-		rows = append(rows, fmt.Sprint(s.Name, "/", s.Environment, s.Signals, s.Rate != nil))
+		rows = append(rows, fmt.Sprint(s.Name, "/", s.Environment, s.Signals, s.Rate != nil, " instrumented=", s.Instrumented, " ns=", s.Namespace))
 	}
-	if got, want := strings.Join(rows, " "), "cron/[logs] false pay/prod[metrics traces logs] true pay/staging[metrics] true"; got != want {
+	want := "cron/[logs] false instrumented=false ns=jobs" +
+		" mailer/[logs] false instrumented=true ns=" +
+		" pay/prod[metrics traces logs] true instrumented=true ns=payments" +
+		" pay/staging[metrics] true instrumented=true ns=payments-staging"
+	if got := strings.Join(rows, " "); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
-	if r := list.Services[1].ErrorRatio; r == nil || *r != 0.25 {
+	if r := list.Services[2].ErrorRatio; r == nil || *r != 0.25 {
 		t.Errorf("want an error ratio of 0.25, got %v", r)
 	}
-	for env, want := range map[string]int{"prod": 1, noEnvironment: 1, "nowhere": 0} {
+	for env, want := range map[string]int{"prod": 1, noEnvironment: 2, "nowhere": 0} {
 		if load("/api/services?start=1000&end=2000&env="+env, &list); len(list.Services) != want {
 			t.Errorf("env %s: got %d services, want %d", env, len(list.Services), want)
 		}
 	}
 	var names struct {
-		Services, Environments []string
-		NotSet                 bool
+		Services, Instrumented, Environments []string
+		NotSet                               bool
 	}
 	load("/api/names?start=1000&end=2000", &names)
-	if fmt.Sprint(names) != "{[cron pay] [prod staging] true}" {
+	if fmt.Sprint(names) != "{[cron mailer pay] [mailer pay] [prod staging] true}" {
 		t.Errorf("wrong names: %v", names)
 	}
 	var status map[string]string
