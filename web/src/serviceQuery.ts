@@ -5,12 +5,12 @@
 import { health } from "./format.ts";
 
 /** The keys that are always there. The server adds more, such as language, which read an attribute. */
-export const KEYS = ["env", "namespace", "health", "signal", "service"];
+export const KEYS = ["env", "type", "namespace", "health", "signal", "service"];
 export type Key = string;
 export type Term = { key: Key; value: string; exclude: boolean };
 export type Query = { terms: Term[]; words: string[]; unknown: string[] };
 /** What the search reads from a row of the services list. */
-export type Listed = { name: string; environment: string; namespace: string; signals: string[]; errorRatio: number | null; attributes: Record<string, string[]> };
+export type Listed = { name: string; environment: string; namespace: string; signals: string[]; errorRatio: number | null; attributes: Record<string, string[]>; type: string };
 
 /** The value of env: for data without an environment. Also the page's. */
 const NOT_SET = "not-set";
@@ -48,6 +48,8 @@ export function valuesOf(r: Listed, key: Key): string[] {
       return [r.namespace || NONE];
     case "health":
       return [health(r.errorRatio)];
+    case "type":
+      return [r.type];
     case "signal":
       return r.signals;
     case "service":
@@ -144,5 +146,5 @@ export function suggest(typing: string, rows: Listed[], q: Query, keys: readonly
     return keys.includes(key) ? values(key, word.slice(colon + 1)).slice(0, limit) : [];
   }
   const names = keys.filter((k) => k.startsWith(word)).map((key) => ({ text: `${not}${key}:`, key }));
-  return [...names, ...(word ? keys.flatMap((k) => values(k, word)) : [])].slice(0, limit);
+  return [...names, ...(word ? keys.flatMap((k) => values(k, word)) : [])].slice(0, Math.max(limit, names.length));
 }

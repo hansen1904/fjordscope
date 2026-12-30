@@ -4,12 +4,12 @@ import { drag, expect, param, services, test } from "./fake-api";
 test("services list problems first, per environment", async ({ page }) => {
   await page.goto("/#/services");
   const rows = page.locator(".services tbody tr");
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(13);
   await expect(rows.first()).toContainText("payment");
   await expect(rows.first().locator(".bad")).toContainText("12%");
   await expect(rows.nth(1)).toContainText("checkout");
   await expect(rows.nth(1).locator(".warned")).toContainText("7%");
-  await expect(page.locator(".toolbar")).toContainText(/1 critical.*1 warning/);
+  await expect(page.locator(".toolbar")).toContainText(/1 critical.*2 warning/);
   await page.getByRole("combobox", { name: /environment/i }).click();
   await page.getByRole("option", { name: "staging" }).click();
   await expect(rows).toHaveCount(4);
@@ -51,9 +51,9 @@ test("when a whole call chain fails, the service furthest down is explained", as
 
 test("sources that only send logs are listed apart, by namespace", async ({ page }) => {
   await page.goto("/#/services");
-  await expect(page.locator(".services tbody tr")).toHaveCount(9);
+  await expect(page.locator(".services tbody tr")).toHaveCount(13);
   await expect(page.locator(".services .dot")).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: /Services/ })).toContainText("5");
+  await expect(page.getByRole("tab", { name: /Services/ })).toContainText("9");
   const tab = page.getByRole("tab", { name: /Only logs/ });
   await expect(tab).toContainText("2");
   await tab.click();
@@ -74,7 +74,7 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   const rows = page.locator(".services tbody tr");
   const filters = page.getByRole("complementary", { name: "Filters" });
   const box = (shown: string) => page.getByRole("button", { name: `${shown} filter`, exact: true });
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(13);
   // The search fills the column next to the filters, above the tabs.
   const [bar, list, results, tabs] = await Promise.all([page.locator(".results .search .fs-input"), filters, page.locator(".results"), page.getByRole("tablist")].map((l) => l.boundingBox()));
   expect(bar!.x).toBeGreaterThan(list!.x + list!.width);
@@ -91,12 +91,12 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await filters.getByRole("checkbox", { name: /^prod/ }).click();
   await expect(box("env:prod")).toBeVisible();
   await filters.getByRole("checkbox", { name: /^Warning/ }).click();
-  await expect(rows).toHaveText([/checkout/]);
+  await expect(rows).toHaveText([/checkout/, /api\.cardpay\.example/]);
   await filters.getByRole("checkbox", { name: /^Warning/ }).click();
   await filters.getByRole("checkbox", { name: /^Critical/ }).click();
   await expect(rows).toHaveText([/payment/]);
   await page.getByRole("button", { name: "Remove filter: health is critical" }).click();
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(9);
 
   // Typing suggests keys, then values with their counts.
   await search.pressSequentially("hea");
@@ -155,7 +155,7 @@ test("services can be filtered by attributes, those from the configuration inclu
   const rows = page.locator(".services tbody tr");
   const filters = page.getByRole("complementary", { name: "Filters" });
   const box = (shown: string) => page.getByRole("button", { name: `${shown} filter`, exact: true });
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(13);
   for (const title of ["service-namespace", "language", "team"]) await expect(filters.getByRole("button", { name: title, exact: true })).toBeVisible();
   // Nothing has a region, so it would only take up space.
   await expect(filters.getByRole("button", { name: "region", exact: true })).toHaveCount(0);
@@ -164,7 +164,7 @@ test("services can be filtered by attributes, those from the configuration inclu
   await expect(box("language:java")).toBeVisible();
   await expect(rows).toHaveText([/payment.*prod/, /payment.*staging/]);
   await page.getByRole("button", { name: "Remove filter: language is java" }).click();
-  await expect(rows).toHaveCount(9);
+  await expect(rows).toHaveCount(13);
 
   // A value with a space stays one term, from a click, when typed and after a reload.
   await filters.getByRole("checkbox", { name: /^Money team/ }).click();
@@ -275,4 +275,35 @@ test("the chosen theme is kept", async ({ page }) => {
   await expect(html).toHaveAttribute("data-theme", "dark");
   await page.reload();
   await expect(html).toHaveAttribute("data-theme", "dark");
+});
+
+test("databases, queues and external APIs are listed, and can be filtered by type", async ({ page }) => {
+  await page.route("**/api/services?*", (route) =>
+    route.fulfill({ json: { warnings: [], services: services(new URL(route.request().url()).searchParams).map((s) => (s.type === "external" ? { ...s, errorRatio: 0.3 } : s)) } }),
+  );
+  await page.goto("/#/services");
+  const rows = page.locator(".services tbody tr");
+  const filters = page.getByRole("complementary", { name: "Filters" });
+  const box = (shown: string) => page.getByRole("button", { name: `${shown} filter`, exact: true });
+  await expect(rows).toHaveCount(13);
+  await expect(rows.first()).toContainText(/api\.cardpay\.example.*External API/);
+  await expect(page.getByRole("region", { name: /requests fail/ })).toContainText("12% of payment requests fail in prod");
+  for (const name of [/^Service\b.*9/, /^Database.*1/, /^Queue.*1/, /^External API.*1/, /^Unknown host.*1/]) await expect(filters.getByRole("checkbox", { name })).toBeVisible();
+
+  await filters.getByRole("checkbox", { name: /^Database/ }).click();
+  await expect(box("type:database")).toBeVisible();
+  await expect(rows).toHaveText([/postgresql-main.*Database · postgresql.*prod/]);
+  await filters.getByRole("checkbox", { name: /^Queue/ }).click();
+  await expect(rows).toHaveText([/payment\.failed.*Queue · kafka/, /postgresql-main/]);
+  await page.reload();
+  await expect(rows).toHaveCount(2);
+  await rows.first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Traces");
+  expect(param(page, "f")).toBe("span_attr:messaging.destination.name=payment.failed");
+  expect(param(page, "env")).toBe("prod");
+
+  await page.goto("/#/services");
+  await page.getByRole("combobox", { name: "Search services" }).pressSequentially("type:service ");
+  await expect(rows).toHaveCount(9);
+  await expect(page.getByRole("tab", { name: /Only logs/ })).toContainText("2");
 });

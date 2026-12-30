@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Config, type Edge, type Service, useApi } from "./api";
+import { type Config, type Edge, type Service, SERVICE_TYPES, useApi } from "./api";
 import { Attention } from "./Attention";
 import { whereToLook } from "./callChain";
 import { Button, FilterChip, type FilterGroup, FilterList, icons, Select, Sparkline, Tab, TabList, TabPanel, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs } from "./ds";
@@ -56,13 +56,16 @@ const LABELS: Record<Key, Record<string, string> | undefined> = {
   namespace: { none: "not set" },
   health: { critical: "Critical", warning: "Warning", ok: "OK", unknown: "Unknown" },
   signal: { metrics: "request metrics" },
+  type: { service: "Service", database: "Database", queue: "Queue", external: "External API", unknown: "Unknown host" },
   service: {},
 };
-const HINTS: Partial<Record<Key, string>> = { env: "One at a time, for every page", health: "Based on the error rate" };
+const HINTS: Partial<Record<Key, string>> = { env: "One at a time, for every page", health: "Based on the error rate", type: "All but services are found in traces" };
 const TONES: Record<string, "error" | "warn"> = { critical: "error", warning: "warn" };
-const worstFirst = <T extends { value: string }>(values: T[]) => values.toSorted((a, b) => HEALTH.findIndex((h) => h === a.value) - HEALTH.findIndex((h) => h === b.value));
+const FIXED: Record<string, readonly string[] | undefined> = { health: HEALTH, signal: ["metrics", "traces", "logs"], type: SERVICE_TYPES };
+const inOrder = <T extends { value: string }>(values: T[], order: readonly string[]) => values.toSorted((a, b) => order.indexOf(a.value) - order.indexOf(b.value));
+const isInferred = (s: Service) => s.type !== "service";
 /** The filters shown for each tab. Sources with only logs have no health or signals to choose from. */
-const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "health", "signal", "namespace"], logs: ["env", "namespace"] };
+const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "type", "health", "signal", "namespace"], logs: ["env", "namespace"] };
 
 export function ServiceList({ config }: { config: Config }) {
   const attributes = config.serviceFilters;
@@ -70,7 +73,7 @@ export function ServiceList({ config }: { config: Config }) {
   const map = useApi<{ edges: Edge[] }>(config.traces ? `/api/map?start=${time.start}&end=${time.end}` : null);
   const edges = map.data?.edges ?? [];
   // Every environment, so the env filter can count them all.
-  const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}`);
+  const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}&inferred=1`);
   const { names } = useNames();
   const { params } = useRoute();
   const [sort, setSort] = useState<Sort>("problems");
@@ -79,12 +82,12 @@ export function ServiceList({ config }: { config: Config }) {
   const rest = params.get("q") ?? "";
   const query = parseQuery(joinEnvironment(time.env, rest), [...KEYS, ...attributes]);
   const all = data?.services ?? [];
-  const kind = (t: string) => all.filter((s) => s.instrumented === (t === "services"));
+  const kind = (t: string) => all.filter((s) => (s.instrumented || isInferred(s)) === (t === "services"));
   const found = (t: string) => kind(t).filter((s) => matches(s, query));
   const rows = found("services").sort(compare(sort));
   const distinct = (list: Service[]) => new Set(list.map((s) => s.name)).size;
   // A service counts once, under its worst environment.
-  const worst = !config.traces || map.data || map.error ? whereToLook(rows, edges) : undefined;
+  const worst = !config.traces || map.data || map.error ? whereToLook(rows.filter((s) => !isInferred(s)), edges) : undefined;
   const critical = new Set(rows.filter((s) => health(s.errorRatio) === "critical").map((s) => s.name));
   const warning = new Set(rows.filter((s) => health(s.errorRatio) === "warning" && !critical.has(s.name)).map((s) => s.name));
   if (data && names && !names.services.length && !data.warnings.length) {
@@ -111,7 +114,7 @@ export function ServiceList({ config }: { config: Config }) {
       key,
       title: key,
       hint: HINTS[key],
-      values: (key === "health" ? worstFirst([...counts, ...gone]) : [...counts, ...gone]).map((v) => ({
+      values: (key === "health" || key === "type" ? inOrder([...counts, ...gone], FIXED[key]!) : [...counts, ...gone]).map((v) => ({
         ...v,
         label: LABELS[key]?.[v.value] ?? (attributes.includes(key) && v.value === "none" ? "not set" : v.value),
         checked: chosen.includes(v.value),
@@ -132,7 +135,7 @@ export function ServiceList({ config }: { config: Config }) {
     <Page env title="Services">
       {error && <Notice tone="error">{error}</Notice>}
       {data?.warnings.map((w) => <Notice key={w}>{w}</Notice>)}
-      {tab === "services" && config.metrics && worst && <Attention key={`${worst.name}/${worst.environment}`} service={worst} rows={all} edges={edges} config={config} />}
+      {tab === "services" && config.metrics && worst && <Attention key={`${worst.name}/${worst.environment}`} service={worst} rows={all.filter((s) => !isInferred(s))} edges={edges} config={config} />}
       <div className="explorer-body">
         <FilterList
           groups={groups}
@@ -175,6 +178,7 @@ export function ServiceList({ config }: { config: Config }) {
                 <Table density="summary" className="services">
                   <TableHead>
                     <TableHeaderCell className="grow">Service</TableHeaderCell>
+                    <TableHeaderCell>Type</TableHeaderCell>
                     <TableHeaderCell>Environment</TableHeaderCell>
                     <TableHeaderCell numeric>Requests</TableHeaderCell>
                     <TableHeaderCell numeric>Error rate</TableHeaderCell>
@@ -182,13 +186,18 @@ export function ServiceList({ config }: { config: Config }) {
                   </TableHead>
                   <TableBody>
                     {rows.map((s) => {
-                      const link = href(["services", s.name], s.environment ? { env: s.environment } : {});
+                      const env: Record<string, string> = s.environment ? { env: s.environment } : {};
+                      const link = isInferred(s) ? href(["traces"], { f: s.filter, ...env }) : href(["services", s.name], env);
                       return (
-                        <TableRow key={`${s.name}/${s.environment}`} className={isProblem(s.errorRatio) ? "is-top" : ""} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = link)}>
+                        <TableRow key={`${s.name}/${s.environment}/${s.type}`} className={isProblem(s.errorRatio) ? "is-top" : ""} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = link)}>
                           <TableCell truncate>
                             <a className="plain" href={link}>
                               <ServiceName name={s.name} dot={false} />
                             </a>
+                          </TableCell>
+                          <TableCell muted>
+                            {LABELS.type![s.type]}
+                            {s.system && ` · ${s.system}`}
                           </TableCell>
                           <TableCell muted>{s.environment || "not set"}</TableCell>
                           <TableCell numeric>
@@ -228,7 +237,7 @@ export function ServiceList({ config }: { config: Config }) {
       <p className="muted hint">
         {tab === "logs"
           ? "These only have logs, collected from their output, such as Kubernetes workloads. Services that send traces, request metrics or logs from an OpenTelemetry SDK are listed under Services."
-          : `Services send traces, request metrics or logs from an OpenTelemetry SDK. Their health is a warning from an error rate of ${percent(WARNING)} and critical from ${percent(CRITICAL)}. It is unknown for services that send no request metrics.`}
+          : `Services send traces, request metrics or logs from an OpenTelemetry SDK. Their health is a warning from an error rate of ${percent(WARNING)} and critical from ${percent(CRITICAL)}. It is unknown for services that send no request metrics. Databases, queues, external APIs and unknown hosts are found in the calls that services make, and their numbers count stored spans. Unknown hosts are internal addresses that send no traces.`}
       </p>
     </Page>
   );
@@ -276,10 +285,9 @@ function LogSources({ rows, clear, loaded }: { rows: Service[]; clear: ReactNode
   );
 }
 
-/** The values that always exist, whether or not any row has them now. */
-const FIXED: Record<string, string[] | undefined> = { health: [...HEALTH], signal: ["metrics", "traces", "logs"] };
 const KEY_HINTS: Record<string, string> = {
   env: "environment, for every page",
+  type: "service, database, queue or external",
   namespace: "where it runs",
   health: "critical, warning, ok or unknown",
   signal: "metrics, traces or logs",

@@ -47,6 +47,11 @@ The demo services log in different ways on purpose:
   Health is based on the error rate: a warning from 5% and critical from 10%.
   Services can also be filtered by `service-namespace` and `language`, and by any
   resource attribute you add under `service_filters` in the configuration.
+  Databases, queues and external APIs that send no data themselves are found in
+  the calls that services make, and `type:database` lists only those. An address
+  is external when no service answers there and it looks public. An internal
+  address that sends no traces is an unknown host. The numbers of these count
+  stored spans, so they are too low when traces are sampled.
   The search suggests keys and values as you type, and shows each finished
   term as a box. A box whose value no source has is marked.
 - **Service map:** calls between services. It needs VictoriaTraces to run with

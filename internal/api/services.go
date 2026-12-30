@@ -40,6 +40,9 @@ type Service struct {
 	// Attributes holds the values of each attribute filter, by its key. A
 	// service can have several, such as two languages. Keys without any are left out.
 	Attributes map[string][]string `json:"attributes"`
+	Type       string              `json:"type"`
+	System     string              `json:"system"`
+	Filter     string              `json:"filter"`
 }
 
 // sdkField is set by every OpenTelemetry SDK, and not by log collectors.
@@ -247,10 +250,16 @@ func (s *Server) getServices(r *http.Request) (any, error) {
 	}
 	env := r.URL.Query().Get("env")
 	var numbers map[place]Service
-	var numbersErr error
+	var numbersErr, callsErr error
+	var called []calls
+	var truncated bool
 	var wg sync.WaitGroup
 	if s.cfg.Backends.Metrics != "" {
 		wg.Go(func() { numbers, numbersErr = s.serviceNumbers(r.Context(), tr, env) })
+	}
+	withInferred := s.cfg.Backends.Traces != "" && r.URL.Query().Get("inferred") == "1"
+	if withInferred {
+		wg.Go(func() { called, truncated, callsErr = s.outgoingCalls(r.Context(), tr, env) })
 	}
 	places, warnings := s.places(r.Context(), tr)
 	wg.Wait()
@@ -264,12 +273,26 @@ func (s *Server) getServices(r *http.Request) (any, error) {
 			svc := numbers[p]
 			svc.Name, svc.Environment, svc.Signals = p.service, p.environment, info.signals
 			svc.Instrumented, svc.Namespace = info.instrumented, info.namespace
-			svc.Attributes = info.attributes
+			svc.Attributes, svc.Type = info.attributes, typeService
 			services = append(services, svc)
 		}
 	}
+	if withInferred {
+		var found []Service
+		if callsErr == nil {
+			found, callsErr = s.inferred(r.Context(), tr, called, places)
+		}
+		if callsErr != nil {
+			log.Printf("finding databases, queues and external APIs: %v", callsErr)
+			warnings = append(warnings, "Could not load databases, queues and external APIs from traces.")
+		}
+		if truncated {
+			warnings = append(warnings, "Services call too many different addresses to show them all. Only the most called databases, queues and external APIs are listed.")
+		}
+		services = append(services, found...)
+	}
 	slices.SortFunc(services, func(a, b Service) int {
-		return strings.Compare(a.Name+"\x00"+a.Environment, b.Name+"\x00"+b.Environment)
+		return strings.Compare(a.Name+"\x00"+a.Environment+"\x00"+a.Type, b.Name+"\x00"+b.Environment+"\x00"+b.Type)
 	})
 	return map[string]any{"services": services, "warnings": warnings}, nil
 }
@@ -550,14 +573,11 @@ func (s *Server) getDependencies(r *http.Request) (any, error) {
 	if s.cfg.Backends.Traces == "" {
 		return nil, notConfigured("traces")
 	}
-	// Most specific first. The older names are still common.
-	target := []string{"span_attr:peer.service", "span_attr:messaging.destination.name", "span_attr:server.address", "span_attr:net.peer.name"}
-	system := []string{"span_attr:db.system.name", "span_attr:db.system", "span_attr:messaging.system"}
 	out := []Dependency{}
-	err := s.spanStats(r, outgoingSpans, append(slices.Clone(target), system...), func(f map[string]string, res Resource) {
-		res.Name = firstField(f, append(slices.Clone(target), system...))
+	err := s.spanStats(r, outgoingSpans, slices.Concat(targetFields, systemFields), func(f map[string]string, res Resource) {
+		res.Name = firstField(f, slices.Concat(targetFields, systemFields))
 		if res.Name != "" {
-			out = append(out, Dependency{res, firstField(f, system)})
+			out = append(out, Dependency{res, firstField(f, systemFields)})
 		}
 	})
 	return map[string]any{"dependencies": out}, err

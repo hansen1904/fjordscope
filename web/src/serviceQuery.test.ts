@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { KEYS, type Listed, facetCounts, matches, parseQuery, splitEnvironment, splitTyping, suggest, toggleTerm } from "./serviceQuery.ts";
 
-const row = (name: string, environment: string, namespace: string, signals: string[], errorRatio: number | null, attributes: Record<string, string[]> = {}): Listed => ({ name, environment, namespace, signals, errorRatio, attributes });
+const row = (name: string, environment: string, namespace: string, signals: string[], errorRatio: number | null, attributes: Record<string, string[]> = {}, type = "service"): Listed => ({ name, environment, namespace, signals, errorRatio, attributes, type });
 const ROWS = [
   row("checkout", "prod", "shop", ["metrics", "traces"], 0.1),
   row("checkout", "staging", "shop", ["metrics", "traces"], 0),
@@ -69,7 +69,7 @@ test("suggestions complete keys, then values with their counts", () => {
   assert.deepEqual(show("st"), ["env:staging 1", "namespace:kube-system 1"]);
   assert.deepEqual(show("kube"), ["namespace:kube-system 1"]);
   assert.deepEqual(show("oops:"), []);
-  assert.equal(show("").length, 5);
+  assert.equal(show("").length, 6);
 });
 
 test("attributes from the server are keys too, and values with spaces are quoted", () => {
@@ -94,4 +94,15 @@ test("attributes from the server are keys too, and values with spaces are quoted
   assert.deepEqual(suggest('team:"web', rows, parseQuery(""), keys).map((s) => s.text), ['team:"Web shop"']);
   // Every value that is offered can also be found.
   for (const { value } of facetCounts(rows, parseQuery(""), "team")) assert.equal(found(toggleTerm("", "team", value)).length, 1, value);
+});
+
+test("rows can be found by type, and every key is suggested before typing", () => {
+  const rows = [...ROWS, row("postgresql-main", "prod", "", [], 0, {}, "database"), row("payment.failed", "prod", "", [], 0, {}, "queue")];
+  const found = (q: string) => rows.filter((r) => matches(r, parseQuery(q))).map((r) => r.name);
+  assert.deepEqual(found("type:database"), ["postgresql-main"]);
+  assert.deepEqual(found("type:database type:queue"), ["postgresql-main", "payment.failed"]);
+  assert.deepEqual(found("-type:service"), ["postgresql-main", "payment.failed"]);
+  assert.deepEqual(facetCounts(rows, parseQuery("type:queue"), "type").map((v) => v.value), ["service", "database", "queue"]);
+  const keys = [...KEYS, "language", "team", "region", "cluster"];
+  assert.equal(suggest("", rows, parseQuery(""), keys).length, keys.length);
 });

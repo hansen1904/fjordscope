@@ -38,7 +38,7 @@ const (
 
 var (
 	filterKey    = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-	reservedKeys = []string{"env", "namespace", "health", "signal", "service", KeyServiceNamespace, KeyLanguage}
+	reservedKeys = []string{"env", "namespace", "health", "signal", "service", "type", KeyServiceNamespace, KeyLanguage}
 )
 
 // AttributeFilters lists the filters that read an attribute: those that every

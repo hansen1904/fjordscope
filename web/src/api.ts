@@ -4,6 +4,8 @@ export type Config = { metrics: boolean; logs: boolean; traces: boolean; environ
 /** Every service, and those that send more than logs, which get a colour each. */
 export type Names = { services: string[]; instrumented: string[]; environments: string[]; notSet: boolean; warnings: string[] };
 export type Status = Record<"metrics" | "logs" | "traces", "connected" | "failed" | "off">;
+export const SERVICE_TYPES = ["service", "database", "queue", "external", "unknown"] as const;
+export type ServiceType = (typeof SERVICE_TYPES)[number];
 export type Service = {
   name: string;
   rate: number | null;
@@ -20,6 +22,9 @@ export type Service = {
   namespace: string;
   /** The values of each filter in Config.serviceFilters. Keys without any are left out. */
   attributes: Record<string, string[]>;
+  type: ServiceType;
+  system: string;
+  filter: string;
 };
 export type Point = { t: number; v: number };
 export type Metrics = {
