@@ -8,6 +8,7 @@ export const HOSTILE = "bad0bad0bad0bad0bad0bad0bad0bad0";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const SERVICES = ["checkout", "inventory", "notifications", "payment", "storefront"];
+const LANGUAGES: Record<string, string> = { payment: "java", storefront: "nodejs" };
 const VERSIONS: Record<string, string> = { checkout: "3.8.1", inventory: "1.22.0", notifications: "0.9.4", payment: "2.14.1", storefront: "5.2.0" };
 const exception = {
   "exception.type": "java.net.http.HttpTimeoutException",
@@ -117,14 +118,24 @@ const line = (q: URLSearchParams, v: (i: number) => number) => {
 export function services(q: URLSearchParams): Service[] {
   const row = (name: string, environment: string, errorRatio: number): Service => ({
     name, environment, errorRatio, rate: 2.5, p95: 0.2, rateTrend: [2, 3, 2.5], errorTrend: [0, errorRatio, errorRatio], p95Trend: [0.1, 0.2, 0.2], signals: ["metrics", "logs", "traces"],
-    instrumented: true, namespace: "",
+    instrumented: true, namespace: "", attributes: { "service-namespace": ["shop"], language: [LANGUAGES[name] ?? "go"], team: [name === "payment" ? "Money team" : "web"] }, type: "service", system: "", filter: "",
   });
   const logsOnly = (name: string, namespace: string): Service => ({
-    ...row(name, "prod", 0), rate: null, errorRatio: null, p95: null, rateTrend: null, errorTrend: null, p95Trend: null, signals: ["logs"], instrumented: false, namespace,
+    ...row(name, "prod", 0), rate: null, errorRatio: null, p95: null, rateTrend: null, errorTrend: null, p95Trend: null, signals: ["logs"], instrumented: false, namespace, attributes: {}, type: "logs",
   });
   const all = ["prod", "staging"].flatMap((env) => SERVICES.filter((s) => s !== "notifications").map((s) => row(s, env, env === "prod" ? ({ payment: 0.12, checkout: 0.07 }[s] ?? 0) : 0)));
   all.push({ ...row("notifications", "prod", 0), rate: null, errorRatio: null, p95: null, rateTrend: null, errorTrend: null, p95Trend: null });
   all.push(logsOnly("kustomize-controller", "flux-system"), logsOnly("coredns", "kube-system"));
+  const inferred = (name: string, type: Service["type"], system: string, field: string, errorRatio = 0): Service => ({
+    ...row(name, "prod", errorRatio), type, system, filter: `span_attr:${field}=${name}`, rateTrend: null, errorTrend: null, p95Trend: null, signals: [], instrumented: false, attributes: {},
+  });
+  if (q.get("inferred"))
+    all.push(
+      inferred("postgresql-main", "database", "postgresql", "server.address"),
+      inferred("payment.failed", "queue", "kafka", "messaging.destination.name"),
+      inferred("api.cardpay.example", "external", "", "server.address", 0.06),
+      inferred("legacy-crm", "unknown", "", "server.address"),
+    );
   return all.filter((s) => !q.get("env") || s.environment === q.get("env"));
 }
 
@@ -156,7 +167,7 @@ function answer(path: string, q: URLSearchParams): { status?: number; json: unkn
   if (page) return typed<{ dependencies: Dependency[] }>({ dependencies: [{ ...stats("api.cardpay.example", 0.07), kind: "" }, { ...stats("inventory"), kind: "" }] });
   switch (path) {
     case "config":
-      return typed<Config>({ metrics: true, logs: true, traces: true, environmentLabels: ["deployment_environment_name", "env"] });
+      return typed<Config>({ metrics: true, logs: true, traces: true, environmentLabels: ["deployment_environment_name", "env"], serviceFilters: ["service-namespace", "language", "team", "region"] });
     case "status":
       return typed<Status>({ metrics: "connected", logs: "failed", traces: "off" });
     case "names":

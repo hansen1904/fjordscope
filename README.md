@@ -40,11 +40,18 @@ The demo services log in different ways on purpose:
 - **Services:** request rate, error rate and latency per environment, with the
   releases, operations and dependencies of each service. A service is anything
   that sends traces, request metrics or logs from an OpenTelemetry SDK. Sources
-  that only have collected logs, such as Kubernetes workloads, are listed apart,
-  by namespace, with a link to their logs.
+  that only have collected logs, such as Kubernetes workloads, are hidden until
+  you pick **Only logs** under type, and link to their logs.
   Filter by clicking values on the left, or type terms such as
   `env:production namespace:portfolio health:critical -signal:logs`.
   Health is based on the error rate: a warning from 5% and critical from 10%.
+  Services can also be filtered by `service-namespace` and `language`, and by any
+  resource attribute you add under `service_filters` in the configuration.
+  Databases, queues and external APIs that send no data themselves are found in
+  the calls that services make, and `type:database` lists only those. An address
+  is external when no service answers there and it looks public. An internal
+  address that sends no traces is an unknown host. The numbers of these count
+  stored spans, so they are too low when traces are sampled.
   The search suggests keys and values as you type, and shows each finished
   term as a box. A box whose value no source has is marked.
 - **Service map:** calls between services. It needs VictoriaTraces to run with

@@ -1,12 +1,12 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Config, type Edge, type Service, useApi } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { type Config, type Edge, type Service, SERVICE_TYPES, useApi } from "./api";
 import { Attention } from "./Attention";
 import { whereToLook } from "./callChain";
-import { Button, FilterChip, type FilterGroup, FilterList, icons, Select, Sparkline, Tab, TabList, TabPanel, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs } from "./ds";
+import { Button, FilterChip, type FilterGroup, FilterList, icons, Select, Sparkline, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
 import { CRITICAL, HEALTH, health, isProblem, percent, rate, seconds, WARNING } from "./format";
 import { useNames } from "./names";
 import { currentParams, href, setParams, useRoute } from "./route";
-import { facetCounts, joinEnvironment, type Key, KEYS, matches, parseQuery, splitEnvironment, splitTyping, suggest, termOf, toggleTerm, valuesOf } from "./serviceQuery";
+import { facetCounts, finished, joinEnvironment, type Key, KEYS, matches, parseQuery, picksOnlyLogs, splitEnvironment, splitTyping, suggest, termOf as parseTerm, termText, tokens, toggleTerm, valuesOf } from "./serviceQuery";
 import { Setup } from "./Setup";
 import { useTime } from "./time";
 import { ErrorRate, icon, Notice, Page, ServiceName } from "./ui";
@@ -42,43 +42,42 @@ function trendText(what: string, values: (number | null)[], format: (v: number) 
   return known.length ? `${what} over time, from ${format(known[0]!)} to ${format(known.at(-1)!)}` : `${what} over time, no data`;
 }
 
-function byNamespace(a: Service, b: Service) {
-  if (!a.namespace !== !b.namespace) return a.namespace ? -1 : 1;
-  return a.namespace.localeCompare(b.namespace) || a.name.localeCompare(b.name) || a.environment.localeCompare(b.environment);
-}
-
 const COLLAPSED = "fjordscope.service-filters";
-const TITLES: Record<Key, string> = { env: "env", namespace: "namespace", health: "health", signal: "signal", service: "service" };
-const LABELS: Record<Key, Record<string, string>> = {
+const LABELS: Record<Key, Record<string, string> | undefined> = {
   env: { "not-set": "not set" },
   namespace: { none: "not set" },
   health: { critical: "Critical", warning: "Warning", ok: "OK", unknown: "Unknown" },
   signal: { metrics: "request metrics" },
+  type: { service: "Service", database: "Database", queue: "Queue", external: "External API", unknown: "Unknown host", logs: "Only logs" },
   service: {},
 };
-const HINTS: Partial<Record<Key, string>> = { env: "One at a time, for every page", health: "Based on the error rate" };
+const HINTS: Partial<Record<Key, string>> = { env: "One at a time, for every page", health: "Based on the error rate", type: "Only logs is hidden until picked" };
 const TONES: Record<string, "error" | "warn"> = { critical: "error", warning: "warn" };
-const worstFirst = <T extends { value: string }>(values: T[]) => values.toSorted((a, b) => HEALTH.findIndex((h) => h === a.value) - HEALTH.findIndex((h) => h === b.value));
-const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "health", "signal", "namespace"], logs: ["env", "namespace"] };
+const FIXED: Record<string, readonly string[] | undefined> = { health: HEALTH, signal: ["metrics", "traces", "logs"], type: SERVICE_TYPES };
+const inOrder = <T extends { value: string }>(values: T[], order: readonly string[]) => values.toSorted((a, b) => order.indexOf(a.value) - order.indexOf(b.value));
+const isInferred = (s: Service) => s.type !== "service" && s.type !== "logs";
+const linkOf = (s: Service) => {
+  const env: Record<string, string> = s.environment ? { env: s.environment } : {};
+  if (s.type === "logs") return href(["logs"], { f: `service=${s.name}`, ...env });
+  return isInferred(s) ? href(["traces"], { f: s.filter, ...env }) : href(["services", s.name], env);
+};
+const GROUPS: Key[] = ["env", "type", "health", "signal", "namespace"];
 
 export function ServiceList({ config }: { config: Config }) {
+  const attributes = config.serviceFilters;
   const time = useTime();
   const map = useApi<{ edges: Edge[] }>(config.traces ? `/api/map?start=${time.start}&end=${time.end}` : null);
   const edges = map.data?.edges ?? [];
-  const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}`);
+  const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}&inferred=1`);
   const { names } = useNames();
   const { params } = useRoute();
   const [sort, setSort] = useState<Sort>("problems");
   const [folded, setFolded] = useState<boolean | null>(null);
-  const tab = params.get("show") === "logs" ? "logs" : "services";
   const rest = params.get("q") ?? "";
-  const query = parseQuery(joinEnvironment(time.env, rest));
+  const query = parseQuery(joinEnvironment(time.env, rest), [...KEYS, ...attributes]);
   const all = data?.services ?? [];
-  const kind = (t: string) => all.filter((s) => s.instrumented === (t === "services"));
-  const found = (t: string) => kind(t).filter((s) => matches(s, query));
-  const rows = found("services").sort(compare(sort));
-  const distinct = (list: Service[]) => new Set(list.map((s) => s.name)).size;
-  const worst = !config.traces || map.data || map.error ? whereToLook(rows, edges) : undefined;
+  const rows = all.filter((s) => matches(s, query)).sort(compare(sort));
+  const worst = !config.traces || map.data || map.error ? whereToLook(rows.filter((s) => s.type === "service"), edges) : undefined;
   const critical = new Set(rows.filter((s) => health(s.errorRatio) === "critical").map((s) => s.name));
   const warning = new Set(rows.filter((s) => health(s.errorRatio) === "warning" && !critical.has(s.name)).map((s) => s.name));
   if (data && names && !names.services.length && !data.warnings.length) {
@@ -89,29 +88,32 @@ export function ServiceList({ config }: { config: Config }) {
     );
   }
   const toggle = (key: string, value: string) => {
-    const env = splitEnvironment(`env:${value}`).env;
+    const env = splitEnvironment(termText("env", value)).env;
     if (key === "env") setParams({ env: env === time.env ? null : env });
-    else setParams({ q: toggleTerm(rest, key as Key, value) || null });
+    else setParams({ q: toggleTerm(rest, key, value) || null });
   };
-  const groups: FilterGroup[] = GROUPS[tab].map((key) => {
+  const has = (key: Key) => all.some((s) => s.attributes[key]?.length);
+  const shown = attributes.filter((key) => has(key) || query.terms.some((t) => t.key === key));
+  const groups: FilterGroup[] = [...GROUPS, ...shown].map((key) => {
     const chosen = query.terms.filter((t) => t.key === key && !t.exclude).map((t) => t.value);
-    const counts = facetCounts(kind(tab), query, key);
+    const counts = facetCounts(all, query, key);
     const gone = chosen.filter((c) => !counts.some((v) => v.value === c)).map((value) => ({ value, count: 0 }));
     return {
       key,
-      title: TITLES[key],
+      title: key,
       hint: HINTS[key],
-      values: (key === "health" ? worstFirst([...counts, ...gone]) : [...counts, ...gone]).map((v) => ({
+      values: (key === "health" || key === "type" ? inOrder([...counts, ...gone], FIXED[key]!) : [...counts, ...gone]).map((v) => ({
         ...v,
-        label: LABELS[key][v.value] ?? v.value,
+        label: LABELS[key]?.[v.value] ?? (attributes.includes(key) && v.value === "none" ? "not set" : v.value),
         checked: chosen.includes(v.value),
         tone: key === "health" ? TONES[v.value] : undefined,
-        mono: key === "env" || key === "namespace",
+        mono: key === "env" || key === "namespace" || attributes.includes(key),
       })),
     };
   });
   const trend = (s: Service, label: string, values: (number | null)[] | null, format: (v: number) => string, tone?: "error" | "warn") =>
     values ? <Sparkline values={values} tone={tone ?? "neutral"} aria-label={`${s.name}: ${trendText(label, values, format)}`} /> : null;
+  const hiddenLogs = picksOnlyLogs(query) ? 0 : (facetCounts(all, query, "type").find((v) => v.value === "logs")?.count ?? 0);
   const searching = query.terms.length + query.words.length > 0;
   const clear = searching && (
     <Button size="sm" onClick={() => setParams({ q: null, env: null })}>
@@ -122,7 +124,7 @@ export function ServiceList({ config }: { config: Config }) {
     <Page env title="Services">
       {error && <Notice tone="error">{error}</Notice>}
       {data?.warnings.map((w) => <Notice key={w}>{w}</Notice>)}
-      {tab === "services" && config.metrics && worst && <Attention key={`${worst.name}/${worst.environment}`} service={worst} rows={all} edges={edges} config={config} />}
+      {config.metrics && worst && <Attention key={`${worst.name}/${worst.environment}`} service={worst} rows={all.filter((s) => s.type === "service")} edges={edges} config={config} />}
       <div className="explorer-body">
         <FilterList
           groups={groups}
@@ -134,164 +136,117 @@ export function ServiceList({ config }: { config: Config }) {
           }}
         />
         <div className="results">
-          <ServiceSearch env={time.env} rest={rest} rows={kind(tab)} known={all} />
+          <ServiceSearch env={time.env} rest={rest} rows={all} known={all} attributes={attributes} shown={shown} />
           {query.unknown.length > 0 && (
             <Notice tone="info">
-              Unknown {query.unknown.length === 1 ? "key" : "keys"} {query.unknown.join(", ")}. Search by {KEYS.join(", ")}, or type words to find names.
+              Unknown {query.unknown.length === 1 ? "key" : "keys"} {query.unknown.join(", ")}. Search by {[...KEYS, ...shown].join(", ")}, or type words to find names.
             </Notice>
           )}
-          <Tabs value={tab} onValueChange={(v) => setParams({ show: v === "logs" ? "logs" : null })}>
-            <TabList aria-label="What to list">
-              <Tab value="services" count={data ? distinct(found("services")) : undefined}>
-                Services
-              </Tab>
-              <Tab value="logs" count={data ? distinct(found("logs")) : undefined}>
-                Only logs
-              </Tab>
-            </TabList>
-            {tab === "services" && (
-              <div className="toolbar">
-                {critical.size > 0 && <b className="bad">{critical.size} critical</b>}
-                {warning.size > 0 && <b className="warned">{warning.size} warning</b>}
-                <span className="end muted">Sort</span>
-                <Select width={184} aria-label="Sort" options={SORTS} value={sort} onValueChange={(v) => setSort(v as Sort)} />
-              </div>
+          <div className="toolbar">
+            {critical.size > 0 && <b className="bad">{critical.size} critical</b>}
+            {warning.size > 0 && <b className="warned">{warning.size} warning</b>}
+            {hiddenLogs > 0 && (
+              <Button size="sm" variant="ghost" icon={icon(icons.ScrollText, 12)} onClick={() => toggle("type", "logs")}>
+                Show {hiddenLogs} with only logs
+              </Button>
             )}
-            <TabPanel value="logs">
-              <LogSources rows={found("logs").sort(byNamespace)} clear={clear} loaded={!!data} />
-            </TabPanel>
-            <TabPanel value="services">
-              <div className="card scroll">
-                <Table density="summary" className="services">
-                  <TableHead>
-                    <TableHeaderCell className="grow">Service</TableHeaderCell>
-                    <TableHeaderCell>Environment</TableHeaderCell>
-                    <TableHeaderCell numeric>Requests</TableHeaderCell>
-                    <TableHeaderCell numeric>Error rate</TableHeaderCell>
-                    <TableHeaderCell numeric>p95 latency</TableHeaderCell>
-                  </TableHead>
-                  <TableBody>
-                    {rows.map((s) => {
-                      const link = href(["services", s.name], s.environment ? { env: s.environment } : {});
-                      return (
-                        <TableRow key={`${s.name}/${s.environment}`} className={isProblem(s.errorRatio) ? "is-top" : ""} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = link)}>
-                          <TableCell truncate>
-                            <a className="plain" href={link}>
-                              <ServiceName name={s.name} dot={false} />
-                            </a>
-                          </TableCell>
-                          <TableCell muted>{s.environment || "not set"}</TableCell>
-                          <TableCell numeric>
-                            <span className="with-trend">
-                              {s.rate === null ? "–" : rate(s.rate)}
-                              {trend(s, "Requests", s.rateTrend, rate)}
-                            </span>
-                          </TableCell>
-                          <TableCell numeric>
-                            <span className="with-trend">
-                              <ErrorRate value={s.errorRatio} />
-                              {trend(s, "Error rate", s.errorTrend, percent, TONES[health(s.errorRatio)])}
-                            </span>
-                          </TableCell>
-                          <TableCell numeric>
-                            <span className="with-trend">
-                              {s.p95 === null ? "–" : seconds(s.p95)}
-                              {trend(s, "p95 latency", s.p95Trend, seconds)}
-                            </span>
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-                {data && !rows.length && (
-                  <p className="empty center">
-                    {searching ? "No service matches the search." : kind("logs").length ? "No service sends traces or request metrics here. The other sources only have logs." : "No services in this time range."}
-                    {clear}
-                  </p>
-                )}
-              </div>
-            </TabPanel>
-          </Tabs>
+            <span className="end muted">Sort</span>
+            <Select width={184} aria-label="Sort" options={SORTS} value={sort} onValueChange={(v) => setSort(v as Sort)} />
+          </div>
+          <div className="card scroll">
+            <Table density="summary" className="services typed">
+              <TableHead>
+                <TableHeaderCell className="grow">Service</TableHeaderCell>
+                <TableHeaderCell className="type-column">Type</TableHeaderCell>
+                <TableHeaderCell className="env-column">Environment</TableHeaderCell>
+                <TableHeaderCell numeric>Requests</TableHeaderCell>
+                <TableHeaderCell numeric>Error rate</TableHeaderCell>
+                <TableHeaderCell numeric>p95 latency</TableHeaderCell>
+              </TableHead>
+              <TableBody>
+                {rows.map((s) => {
+                  const link = linkOf(s);
+                  return (
+                    <TableRow key={`${s.name}/${s.environment}/${s.type}`} className={isProblem(s.errorRatio) ? "is-top" : ""} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = link)}>
+                      <TableCell truncate>
+                        <a className="plain" href={link}>
+                          <ServiceName name={s.name} dot={false} />
+                        </a>
+                        {s.type === "logs" && s.namespace && <span className="muted"> {s.namespace}</span>}
+                      </TableCell>
+                      <TableCell muted>
+                        {LABELS.type![s.type]}
+                        {s.system && ` · ${s.system}`}
+                      </TableCell>
+                      <TableCell muted>{s.environment || "not set"}</TableCell>
+                      <TableCell numeric>
+                        <span className="with-trend">
+                          {s.rate === null ? "–" : rate(s.rate)}
+                          {trend(s, "Requests", s.rateTrend, rate)}
+                        </span>
+                      </TableCell>
+                      <TableCell numeric>
+                        <span className="with-trend">
+                          <ErrorRate value={s.errorRatio} />
+                          {trend(s, "Error rate", s.errorTrend, percent, TONES[health(s.errorRatio)])}
+                        </span>
+                      </TableCell>
+                      <TableCell numeric>
+                        <span className="with-trend">
+                          {s.p95 === null ? "–" : seconds(s.p95)}
+                          {trend(s, "p95 latency", s.p95Trend, seconds)}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            {data && !rows.length && (
+              <p className="empty center">
+                {searching ? "No service matches the search." : hiddenLogs ? "No service sends traces or request metrics here, but some sources have logs." : "No services in this time range."}
+                {clear}
+              </p>
+            )}
+          </div>
         </div>
       </div>
       <p className="muted hint">
-        {tab === "logs"
-          ? "These only have logs, collected from their output, such as Kubernetes workloads. Services that send traces, request metrics or logs from an OpenTelemetry SDK are listed under Services."
-          : `Services send traces, request metrics or logs from an OpenTelemetry SDK. Their health is a warning from an error rate of ${percent(WARNING)} and critical from ${percent(CRITICAL)}. It is unknown for services that send no request metrics.`}
+        {`Services send traces, request metrics or logs from an OpenTelemetry SDK. Their health is a warning from an error rate of ${percent(WARNING)} and critical from ${percent(CRITICAL)}. It is unknown for services that send no request metrics. Databases, queues, external APIs and unknown hosts are found in the calls that services make, and their numbers count stored spans. Unknown hosts are internal addresses that send no traces. Sources with only logs, such as most Kubernetes workloads, are listed when you pick Only logs under type.`}
       </p>
     </Page>
   );
 }
 
-function LogSources({ rows, clear, loaded }: { rows: Service[]; clear: ReactNode; loaded: boolean }) {
-  return (
-    <div className="card scroll">
-      <Table density="summary" className="services sources">
-        <TableHead>
-          <TableHeaderCell className="grow">Name</TableHeaderCell>
-          <TableHeaderCell>Namespace</TableHeaderCell>
-          <TableHeaderCell>Environment</TableHeaderCell>
-          <TableHeaderCell className="link-column">Logs</TableHeaderCell>
-        </TableHead>
-        <TableBody>
-          {rows.map((s) => {
-            const logs = href(["logs"], { f: `service=${s.name}`, ...(s.environment ? { env: s.environment } : {}) });
-            return (
-              <TableRow key={`${s.name}/${s.environment}`} tabIndex={-1} onClick={(e) => !(e.target as HTMLElement).closest("a") && (location.hash = logs)}>
-                <TableCell truncate>
-                  <ServiceName name={s.name} dot={false} />
-                </TableCell>
-                <TableCell muted truncate>
-                  {s.namespace || "–"}
-                </TableCell>
-                <TableCell muted>{s.environment || "not set"}</TableCell>
-                <TableCell className="link-column">
-                  <a className="fs-btn fs-btn-ghost fs-btn-sm" href={logs} aria-label={`View logs of ${s.name}`}>
-                    {icon(icons.ScrollText, 12)} View logs
-                  </a>
-                </TableCell>
-              </TableRow>
-            );
-          })}
-        </TableBody>
-      </Table>
-      {loaded && !rows.length && (
-        <p className="empty center">
-          {clear ? "Nothing matches the search." : "Every source in this time range sends more than logs."}
-          {clear}
-        </p>
-      )}
-    </div>
-  );
-}
-
-const FIXED: Partial<Record<Key, string[]>> = { health: [...HEALTH], signal: ["metrics", "traces", "logs"] };
-const KEY_HINTS: Record<Key, string> = {
+const KEY_HINTS: Record<string, string> = {
   env: "environment, for every page",
+  type: "service, database, queue, external or logs",
   namespace: "where it runs",
   health: "critical, warning, ok or unknown",
   signal: "metrics, traces or logs",
   service: "exact name",
+  "service-namespace": "group of services",
+  language: "of the OpenTelemetry SDK",
 };
 
-function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; rows: Service[]; known: Service[] }) {
-  const [text, setText] = useState(() => (rest.split(" ").filter((t) => t && !termOf(t)).join(" ")));
+function ServiceSearch({ env, rest, rows, known, attributes, shown }: { env: string; rest: string; rows: Service[]; known: Service[]; attributes: Key[]; shown: Key[] }) {
+  const keys = [...KEYS, ...attributes];
+  const termOf = (token: string) => parseTerm(token, keys);
+  const [text, setText] = useState(() => tokens(rest).filter((t) => !termOf(t)).join(" "));
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const input = useRef<HTMLInputElement>(null);
-  const tokens = (t: string) => t.split(/\s+/).filter(Boolean);
   const typed = tokens(text);
   const boxes = tokens(joinEnvironment(env, rest)).filter((t) => termOf(t) && !typed.includes(t));
-  const typing = /\s$/.test(text) ? "" : (typed.at(-1) ?? "");
-  const suggestions = open ? suggest(typing, rows, parseQuery(joinEnvironment(env, rest))) : [];
+  const typing = finished(text) ? "" : (typed.at(-1) ?? "");
+  const suggestions = open ? suggest(typing, rows, parseQuery(joinEnvironment(env, rest), keys), [...KEYS, ...shown]) : [];
   const listId = "service-suggestions";
 
   useEffect(() => {
     setText((t) => {
-      const last = /\s$/.test(t) ? null : t.split(/\s+/).at(-1);
-      const kept = t.split(/\s+/).filter(Boolean).every((x) => rest.split(" ").includes(x) || x === last || termOf(x)?.key === "env");
-      return kept ? t : rest.split(" ").filter((x) => x && !termOf(x)).join(" ");
+      const last = finished(t) ? null : tokens(t).at(-1);
+      const kept = tokens(t).every((x) => tokens(rest).includes(x) || x === last || termOf(x)?.key === "env");
+      return kept ? t : tokens(rest).filter((x) => !termOf(x)).join(" ");
     });
   }, [rest]);
 
@@ -300,17 +255,17 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
     const [e, r] = [p.get("env") ?? "", p.get("q") ?? ""];
     return { env: e, rest: tokens(r), boxes: tokens(joinEnvironment(e, r)).filter((t) => termOf(t) && !typed.includes(t)) };
   };
-  const apply = (next: string, finished: string[] = []) => {
-    const all = [...now().boxes.filter((b) => termOf(b)?.key !== "env" || termOf(b)?.exclude), ...finished];
-    const envTerm = finished.map(termOf).filter((t) => t?.key === "env" && !t.exclude).at(-1);
-    const unfinished = /\s$/.test(next) ? "" : (tokens(next).at(-1) ?? "");
+  const apply = (next: string, terms: string[] = []) => {
+    const all = [...now().boxes.filter((b) => termOf(b)?.key !== "env" || termOf(b)?.exclude), ...terms];
+    const envTerm = terms.map(termOf).filter((t) => t?.key === "env" && !t.exclude).at(-1);
+    const unfinished = finished(next) ? "" : (tokens(next).at(-1) ?? "");
     const live = tokens(next).filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude) && !(t === unfinished && t.includes(":")));
     const q = [...new Set([...all.filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude)), ...live])].join(" ");
     setText(next);
-    setParams({ q: q || null, ...(envTerm ? { env: splitEnvironment(`env:${envTerm.value}`).env } : {}) }, true);
+    setParams({ q: q || null, ...(envTerm ? { env: splitEnvironment(termText("env", envTerm.value)).env } : {}) }, true);
   };
   const change = (value: string) => {
-    const done = splitTyping(value);
+    const done = splitTyping(value, keys);
     apply(done.text, done.terms);
     setActive(-1);
     setOpen(true);
@@ -322,7 +277,7 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
   };
   const flip = (box: string) => {
     const t = termOf(box)!;
-    const flipped = `${t.exclude ? "" : "-"}${t.key}:${t.value}`;
+    const flipped = termText(t.key, t.value, !t.exclude);
     if (t.key === "env" && !t.exclude) setParams({ env: null, q: [...now().rest, flipped].join(" ") });
     else setParams({ q: now().rest.map((x) => (x === box ? flipped : x)).join(" ") || null });
   };
@@ -372,7 +327,7 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
               e.preventDefault();
               accept(pick);
             } else if (e.key === "Enter") {
-              change(text + " ");
+              change(finished(text + " ") ? text + " " : text + '" ');
             } else if (e.key === "Escape") {
               if (open) setOpen(false);
               else input.current?.blur();
@@ -403,7 +358,7 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
                 <span className="muted">{s.text.slice(0, s.text.indexOf(":") + 1)}</span>
                 {s.value}
               </span>
-              <span className="fs-menu-hint">{s.value === undefined ? KEY_HINTS[s.key] : s.count}</span>
+              <span className="fs-menu-hint">{s.value === undefined ? (KEY_HINTS[s.key] ?? "attribute") : s.count}</span>
             </li>
           ))}
         </ul>

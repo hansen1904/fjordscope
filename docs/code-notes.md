@@ -27,6 +27,16 @@ carry.
 - A service is instrumented when it sends traces, request metrics or logs from
   an OpenTelemetry SDK. Only those get a colour, as the others never appear in
   charts.
+- Databases, queues and external APIs are found in outgoing spans, first match
+  wins: database fields, messaging fields, a known service, a call that goes on
+  as a span in another service, then the address. A public address is external,
+  and an internal one is an unknown host.
+- Whether a call goes on in another service is checked for a few spans per
+  address, as looking up all of them would be slow.
+- Messages are counted when sent, or when received if nothing traced sends them,
+  so that a message doesn't count twice.
+- Sources with only logs are hidden until picked, because a cluster has many of
+  them. The type filter always counts them.
 - A log without a trace ID is matched to a trace on service and time, and marked
   as approximate. The time has a margin, because clocks differ and logs can be
   written late. Entries that don't say which environment they are from are

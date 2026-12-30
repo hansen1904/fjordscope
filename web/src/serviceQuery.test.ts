@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Listed, facetCounts, matches, parseQuery, splitEnvironment, splitTyping, suggest, toggleTerm } from "./serviceQuery.ts";
+import { KEYS, type Listed, facetCounts, matches, parseQuery, splitEnvironment, splitTyping, suggest, toggleTerm } from "./serviceQuery.ts";
 
-const row = (name: string, environment: string, namespace: string, signals: string[], errorRatio: number | null): Listed => ({ name, environment, namespace, signals, errorRatio });
+const row = (name: string, environment: string, namespace: string, signals: string[], errorRatio: number | null, attributes: Record<string, string[]> = {}, type = "service"): Listed => ({ name, environment, namespace, signals, errorRatio, attributes, type });
 const ROWS = [
   row("checkout", "prod", "shop", ["metrics", "traces"], 0.1),
   row("checkout", "staging", "shop", ["metrics", "traces"], 0),
@@ -69,5 +69,50 @@ test("suggestions complete keys, then values with their counts", () => {
   assert.deepEqual(show("st"), ["env:staging 1", "namespace:kube-system 1"]);
   assert.deepEqual(show("kube"), ["namespace:kube-system 1"]);
   assert.deepEqual(show("oops:"), []);
-  assert.equal(show("").length, 5);
+  assert.equal(show("").length, 6);
+});
+
+test("attributes from the server are keys too, and values with spaces are quoted", () => {
+  const keys = [...KEYS, "language", "team"];
+  const rows = [
+    row("pay", "prod", "", ["traces"], 0, { language: ["go", "java"], team: ["Web shop"] }),
+    row("mail", "prod", "", ["traces"], 0, { language: ["go"], team: ['the "A" team'] }),
+    row("old", "prod", "", ["logs"], null),
+  ];
+  const found = (q: string) => rows.filter((r) => matches(r, parseQuery(q, keys))).map((r) => r.name);
+  assert.deepEqual(found("language:go"), ["pay", "mail"]);
+  assert.deepEqual(found("language:java"), ["pay"]);
+  assert.deepEqual(found("-language:java"), ["mail", "old"]);
+  assert.deepEqual(found("language:none"), ["old"]);
+  assert.deepEqual(parseQuery("language:go").unknown, ["language"]);
+
+  assert.equal(toggleTerm("kube", "team", "Web shop"), 'kube team:"Web shop"');
+  assert.equal(toggleTerm('kube team:"Web shop"', "team", "Web shop"), "kube");
+  assert.deepEqual(found('team:"Web shop"'), ["pay"]);
+  assert.deepEqual(splitTyping('team:"Web ', keys), { terms: [], text: 'team:"Web ' });
+  assert.deepEqual(splitTyping('team:"Web shop" ', keys), { terms: ['team:"Web shop"'], text: "" });
+  assert.deepEqual(suggest('team:"web', rows, parseQuery(""), keys).map((s) => s.text), ['team:"Web shop"']);
+  for (const { value } of facetCounts(rows, parseQuery(""), "team")) assert.equal(found(toggleTerm("", "team", value)).length, 1, value);
+});
+
+test("rows can be found by type, and every key is suggested before typing", () => {
+  const rows = [...ROWS, row("postgresql-main", "prod", "", [], 0, {}, "database"), row("payment.failed", "prod", "", [], 0, {}, "queue")];
+  const found = (q: string) => rows.filter((r) => matches(r, parseQuery(q))).map((r) => r.name);
+  assert.deepEqual(found("type:database"), ["postgresql-main"]);
+  assert.deepEqual(found("type:database type:queue"), ["postgresql-main", "payment.failed"]);
+  assert.deepEqual(found("-type:service"), ["postgresql-main", "payment.failed"]);
+  assert.deepEqual(facetCounts(rows, parseQuery("type:queue"), "type").map((v) => v.value), ["service", "database", "queue"]);
+  const keys = [...KEYS, "language", "team", "region", "cluster"];
+  assert.equal(suggest("", rows, parseQuery(""), keys).length, keys.length);
+});
+
+test("sources with only logs are left out until picked, but always counted by type", () => {
+  const rows = [...ROWS, row("etcd", "prod", "etcd-system", ["logs"], null, {}, "logs")];
+  const found = (q: string) => rows.filter((r) => matches(r, parseQuery(q))).map((r) => r.name);
+  assert.deepEqual(found("etcd"), []);
+  assert.deepEqual(found("-type:logs etcd"), []);
+  assert.deepEqual(found("type:logs"), ["etcd"]);
+  assert.equal(found("type:logs type:service").length, 5);
+  assert.equal(facetCounts(rows, parseQuery("etcd"), "type").find((v) => v.value === "logs")?.count, 1);
+  assert.deepEqual(facetCounts(rows, parseQuery("etcd"), "namespace"), []);
 });

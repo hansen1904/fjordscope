@@ -69,10 +69,14 @@ code, .mono { font-family: var(--font-mono); font-size: 12px; }
 
 .services { min-width: 760px; }
 .services .grow { width: 32%; }
+.services.typed { min-width: 900px; }
+.typed .grow { width: auto; }
+.typed .type-column { width: 160px; }
+.typed .env-column { width: 100px; }
+.typed .fs-th:nth-child(n + 4) { width: 158px; }
+.explorer-body:has(.service-search) { flex: 1 0 auto; }
 .services tbody tr { cursor: pointer; }
 .services tbody tr:hover > td { background: var(--hover); }
-.sources .link-column { width: 120px; }
-.fs-tablist + .toolbar { margin-top: var(--space-3); }
 .attention { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4) var(--space-6); align-items: center; padding: var(--space-4); border: 1px solid; border-radius: var(--radius); background: var(--surface); }
 .attention.is-bad { border-color: var(--status-error); }
 .attention.is-warned { border-color: var(--status-warn); }

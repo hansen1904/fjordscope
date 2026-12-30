@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 
-export type Config = { metrics: boolean; logs: boolean; traces: boolean; environmentLabels: string[] };
+export type Config = { metrics: boolean; logs: boolean; traces: boolean; environmentLabels: string[]; serviceFilters: string[] };
 export type Names = { services: string[]; instrumented: string[]; environments: string[]; notSet: boolean; warnings: string[] };
 export type Status = Record<"metrics" | "logs" | "traces", "connected" | "failed" | "off">;
+export const SERVICE_TYPES = ["service", "database", "queue", "external", "unknown", "logs"] as const;
+export type ServiceType = (typeof SERVICE_TYPES)[number];
 export type Service = {
   name: string;
   rate: number | null;
@@ -15,6 +17,10 @@ export type Service = {
   signals: string[];
   instrumented: boolean;
   namespace: string;
+  attributes: Record<string, string[]>;
+  type: ServiceType;
+  system: string;
+  filter: string;
 };
 export type Point = { t: number; v: number };
 export type Metrics = {

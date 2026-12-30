@@ -18,26 +18,31 @@ import (
 type place struct{ service, environment string }
 
 type Service struct {
-	Name         string     `json:"name"`
-	Environment  string     `json:"environment"`
-	Rate         *float64   `json:"rate"`
-	ErrorRatio   *float64   `json:"errorRatio"`
-	P95          *float64   `json:"p95"`
-	RateTrend    []*float64 `json:"rateTrend"`
-	ErrorTrend   []*float64 `json:"errorTrend"`
-	P95Trend     []*float64 `json:"p95Trend"`
-	Signals      []string   `json:"signals"`
-	Instrumented bool       `json:"instrumented"`
-	Namespace    string     `json:"namespace"`
+	Name         string              `json:"name"`
+	Environment  string              `json:"environment"`
+	Rate         *float64            `json:"rate"`
+	ErrorRatio   *float64            `json:"errorRatio"`
+	P95          *float64            `json:"p95"`
+	RateTrend    []*float64          `json:"rateTrend"`
+	ErrorTrend   []*float64          `json:"errorTrend"`
+	P95Trend     []*float64          `json:"p95Trend"`
+	Signals      []string            `json:"signals"`
+	Instrumented bool                `json:"instrumented"`
+	Namespace    string              `json:"namespace"`
+	Attributes   map[string][]string `json:"attributes"`
+	Type         string              `json:"type"`
+	System       string              `json:"system"`
+	Filter       string              `json:"filter"`
 }
 
 const sdkField = "telemetry.sdk.language"
 
 type sighting struct {
 	place
-	namespace string
-	hits      int
-	sdk       bool
+	namespace  string
+	hits       int
+	sdk        bool
+	attributes []string
 }
 
 type placeInfo struct {
@@ -45,15 +50,45 @@ type placeInfo struct {
 	namespace     string
 	namespaceHits int
 	instrumented  bool
+	attributes    map[string][]string
 }
 
-func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, namespace []string) ([]sighting, error) {
+func (s *Server) attributeFields() []string {
+	var out []string
+	for _, f := range s.cfg.AttributeFilters() {
+		out = append(out, f.Fields...)
+	}
+	return out
+}
+
+func (s *Server) attributeValues(f map[string]string, rename func([]string) []string) []string {
+	var out []string
+	for _, filter := range s.cfg.AttributeFilters() {
+		out = append(out, firstField(f, rename(filter.Fields)))
+	}
+	return out
+}
+
+func sameNames(names []string) []string { return names }
+
+func unique(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, rename func([]string) []string) ([]sighting, error) {
 	var by []string
-	extra := slices.Clone(namespace)
+	namespace := rename(s.cfg.Fields.Namespace)
+	extra := slices.Concat(namespace, rename(s.attributeFields()))
 	if sig.name == "logs" {
 		extra = append(extra, sdkField)
 	}
-	for _, f := range slices.Concat(sig.services, sig.environment, extra) {
+	for _, f := range unique(slices.Concat(sig.services, sig.environment, extra)) {
 		by = append(by, strconv.Quote(f))
 	}
 	body, err := s.query(ctx, sig.backend, "/select/logsql/query", url.Values{
@@ -70,13 +105,13 @@ func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, nam
 			return
 		}
 		hits, _ := strconv.Atoi(f["hits"])
-		out = append(out, sighting{p, firstField(f, namespace), hits, f[sdkField] != ""})
+		out = append(out, sighting{p, firstField(f, namespace), hits, f[sdkField] != "", s.attributeValues(f, rename)})
 	})
 	return out, err
 }
 
 func (s *Server) metricPlaces(ctx context.Context, tr timeRange) ([]sighting, error) {
-	by := slices.Concat(s.labels(), labelNames(s.cfg.Fields.Environment), labelNames(s.cfg.Fields.Namespace))
+	by := unique(slices.Concat(s.labels(), labelNames(s.cfg.Fields.Environment), labelNames(s.cfg.Fields.Namespace), labelNames(s.attributeFields())))
 	window := fmt.Sprintf("[%ds]", int(tr.end.Sub(tr.start).Seconds()))
 	res, err := s.promQuery(ctx, "/api/v1/query", url.Values{
 		"query": {fmt.Sprintf("count by (%s) (last_over_time(%s_count%s))", strings.Join(by, ", "), s.cfg.Metrics.DurationHistogram, window)},
@@ -85,7 +120,7 @@ func (s *Server) metricPlaces(ctx context.Context, tr timeRange) ([]sighting, er
 	var out []sighting
 	for _, smp := range res {
 		if p := s.metricPlace(smp.metric); p.service != "" {
-			out = append(out, sighting{place: p, namespace: firstField(smp.metric, labelNames(s.cfg.Fields.Namespace)), hits: 1})
+			out = append(out, sighting{place: p, namespace: firstField(smp.metric, labelNames(s.cfg.Fields.Namespace)), hits: 1, attributes: s.attributeValues(smp.metric, labelNames)})
 		}
 	}
 	return out, err
@@ -104,12 +139,12 @@ func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo
 	}
 	if s.cfg.Backends.Traces != "" {
 		wg.Go(func() {
-			found[1], errs[1] = s.storedPlaces(ctx, s.spanSignal(), tr, resourceFields(s.cfg.Fields.Namespace))
+			found[1], errs[1] = s.storedPlaces(ctx, s.spanSignal(), tr, resourceFields)
 		})
 	}
 	if s.cfg.Backends.Logs != "" {
 		wg.Go(func() {
-			found[2], errs[2] = s.storedPlaces(ctx, s.logSignal(), tr, s.cfg.Fields.Namespace)
+			found[2], errs[2] = s.storedPlaces(ctx, s.logSignal(), tr, sameNames)
 		})
 	}
 	wg.Wait()
@@ -123,7 +158,7 @@ func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo
 		for _, f := range found[i] {
 			info := out[f.place]
 			if info == nil {
-				info = &placeInfo{}
+				info = &placeInfo{attributes: map[string][]string{}}
 				out[f.place] = info
 			}
 			if !slices.Contains(info.signals, signal) {
@@ -135,6 +170,16 @@ func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo
 			if f.namespace != "" && f.hits > info.namespaceHits {
 				info.namespace, info.namespaceHits = f.namespace, f.hits
 			}
+			for i, filter := range s.cfg.AttributeFilters() {
+				if v := f.attributes[i]; v != "" && !slices.Contains(info.attributes[filter.Key], v) {
+					info.attributes[filter.Key] = append(info.attributes[filter.Key], v)
+				}
+			}
+		}
+	}
+	for _, info := range out {
+		for _, values := range info.attributes {
+			slices.Sort(values)
 		}
 	}
 	return out, warnings
@@ -177,10 +222,16 @@ func (s *Server) getServices(r *http.Request) (any, error) {
 	}
 	env := r.URL.Query().Get("env")
 	var numbers map[place]Service
-	var numbersErr error
+	var numbersErr, callsErr error
+	var called []calls
+	var truncated bool
 	var wg sync.WaitGroup
 	if s.cfg.Backends.Metrics != "" {
 		wg.Go(func() { numbers, numbersErr = s.serviceNumbers(r.Context(), tr, env) })
+	}
+	withInferred := s.cfg.Backends.Traces != "" && r.URL.Query().Get("inferred") == "1"
+	if withInferred {
+		wg.Go(func() { called, truncated, callsErr = s.outgoingCalls(r.Context(), tr, env) })
 	}
 	places, warnings := s.places(r.Context(), tr)
 	wg.Wait()
@@ -194,11 +245,29 @@ func (s *Server) getServices(r *http.Request) (any, error) {
 			svc := numbers[p]
 			svc.Name, svc.Environment, svc.Signals = p.service, p.environment, info.signals
 			svc.Instrumented, svc.Namespace = info.instrumented, info.namespace
+			svc.Attributes, svc.Type = info.attributes, typeLogs
+			if info.instrumented {
+				svc.Type = typeService
+			}
 			services = append(services, svc)
 		}
 	}
+	if withInferred {
+		var found []Service
+		if callsErr == nil {
+			found, callsErr = s.inferred(r.Context(), tr, called, places)
+		}
+		if callsErr != nil {
+			log.Printf("finding databases, queues and external APIs: %v", callsErr)
+			warnings = append(warnings, "Could not load databases, queues and external APIs from traces.")
+		}
+		if truncated {
+			warnings = append(warnings, "Services call too many different addresses to show them all. Only the most called databases, queues and external APIs are listed.")
+		}
+		services = append(services, found...)
+	}
 	slices.SortFunc(services, func(a, b Service) int {
-		return strings.Compare(a.Name+"\x00"+a.Environment, b.Name+"\x00"+b.Environment)
+		return strings.Compare(a.Name+"\x00"+a.Environment+"\x00"+a.Type, b.Name+"\x00"+b.Environment+"\x00"+b.Type)
 	})
 	return map[string]any{"services": services, "warnings": warnings}, nil
 }
@@ -459,13 +528,11 @@ func (s *Server) getDependencies(r *http.Request) (any, error) {
 	if s.cfg.Backends.Traces == "" {
 		return nil, notConfigured("traces")
 	}
-	target := []string{"span_attr:peer.service", "span_attr:messaging.destination.name", "span_attr:server.address", "span_attr:net.peer.name"}
-	system := []string{"span_attr:db.system.name", "span_attr:db.system", "span_attr:messaging.system"}
 	out := []Dependency{}
-	err := s.spanStats(r, outgoingSpans, append(slices.Clone(target), system...), func(f map[string]string, res Resource) {
-		res.Name = firstField(f, append(slices.Clone(target), system...))
+	err := s.spanStats(r, outgoingSpans, slices.Concat(targetFields, systemFields), func(f map[string]string, res Resource) {
+		res.Name = firstField(f, slices.Concat(targetFields, systemFields))
 		if res.Name != "" {
-			out = append(out, Dependency{res, firstField(f, system)})
+			out = append(out, Dependency{res, firstField(f, systemFields)})
 		}
 	})
 	return map[string]any{"dependencies": out}, err
