@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { type Config, type Dependency, type Edge, type Metrics, type Service, useApi } from "./api";
+import { affectedBy } from "./callChain";
 import { ENV_NOT_SET, icons, LineChart } from "./ds";
 import { aboveSince, clock, health, isProblem, percent, seconds, WARNING } from "./format";
 import { href } from "./route";
@@ -9,13 +10,12 @@ import { icon, LinkButton, PROBLEM, PROBLEM_SLOT, problemIcon } from "./ui";
 
 const at = (t: number) => clock(new Date(t * 1000)).slice(0, 5);
 
-export function Attention({ service, rows, config }: { service: Service; rows: Service[]; config: Config }) {
+export function Attention({ service, rows, edges, config }: { service: Service; rows: Service[]; edges: Edge[]; config: Config }) {
   const time = useTime();
   const query = `start=${time.start}&end=${time.end}&env=${encodeURIComponent(service.environment || ENV_NOT_SET)}`;
   const base = `/api/services/${encodeURIComponent(service.name)}`;
   const metrics = useApi<Metrics>(`${base}/metrics?${query}`);
   const dependencies = useApi<{ dependencies: Dependency[] }>(config.traces ? `${base}/dependencies?${query}` : null);
-  const map = useApi<{ edges: Edge[] }>(config.traces ? `/api/map?start=${time.start}&end=${time.end}` : null);
   const data = useMemo(() => (metrics.data ? align([metrics.data.series.errorRatio], metrics.data.step, time.start, time.end) : null), [metrics.data, time.start, time.end]);
 
   const ratio = service.errorRatio!;
@@ -23,8 +23,7 @@ export function Attention({ service, rows, config }: { service: Service; rows: S
   const releases = metrics.data?.releases.slice(1) ?? [];
   const release = releases.at(-1);
   const culprit = (dependencies.data?.dependencies ?? []).filter((d) => isProblem(d.errorRatio)).toSorted((a, b) => b.errorRatio - a.errorRatio)[0];
-  const callers = new Set((map.data?.edges ?? []).filter((e) => e.child === service.name).map((e) => e.parent));
-  const affected = rows.filter((r) => r.environment === service.environment && r.name !== service.name && callers.has(r.name) && isProblem(r.errorRatio));
+  const affected = affectedBy(service, rows, edges);
   const env = { env: service.environment || ENV_NOT_SET };
   const f = `service=${service.name}`;
   const tone = PROBLEM[health(ratio)];
@@ -57,7 +56,7 @@ export function Attention({ service, rows, config }: { service: Service; rows: S
                 <a href={href(["services", r.name], env)}>{r.name}</a> {percent(r.errorRatio!)}
               </span>
             ))}
-            , which {affected.length === 1 ? "calls" : "call"} {service.name}.
+            , which {affected.length === 1 ? "depends" : "depend"} on {service.name}.
           </p>
         )}
         <div className="buttons">

@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Config, type Service, useApi } from "./api";
+import { type Config, type Edge, type Service, useApi } from "./api";
 import { Attention } from "./Attention";
+import { whereToLook } from "./callChain";
 import { Button, FilterChip, type FilterGroup, FilterList, icons, Select, Sparkline, Tab, TabList, TabPanel, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs } from "./ds";
 import { CRITICAL, HEALTH, health, isProblem, percent, rate, seconds, WARNING } from "./format";
 import { useNames } from "./names";
@@ -66,6 +67,8 @@ const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "health",
 
 export function ServiceList({ config }: { config: Config }) {
   const time = useTime();
+  const map = useApi<{ edges: Edge[] }>(config.traces ? `/api/map?start=${time.start}&end=${time.end}` : null);
+  const edges = map.data?.edges ?? [];
   // Every environment, so the env filter can count them all.
   const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}`);
   const { names } = useNames();
@@ -81,7 +84,7 @@ export function ServiceList({ config }: { config: Config }) {
   const rows = found("services").sort(compare(sort));
   const distinct = (list: Service[]) => new Set(list.map((s) => s.name)).size;
   // A service counts once, under its worst environment.
-  const worst = rows.filter((s) => isProblem(s.errorRatio)).toSorted(compare("errorRatio"))[0];
+  const worst = !config.traces || map.data || map.error ? whereToLook(rows, edges) : undefined;
   const critical = new Set(rows.filter((s) => health(s.errorRatio) === "critical").map((s) => s.name));
   const warning = new Set(rows.filter((s) => health(s.errorRatio) === "warning" && !critical.has(s.name)).map((s) => s.name));
   if (data && names && !names.services.length && !data.warnings.length) {
@@ -126,7 +129,7 @@ export function ServiceList({ config }: { config: Config }) {
     <Page env title="Services">
       {error && <Notice tone="error">{error}</Notice>}
       {data?.warnings.map((w) => <Notice key={w}>{w}</Notice>)}
-      {tab === "services" && config.metrics && worst && <Attention key={`${worst.name}/${worst.environment}`} service={worst} rows={all} config={config} />}
+      {tab === "services" && config.metrics && worst && <Attention key={`${worst.name}/${worst.environment}`} service={worst} rows={all} edges={edges} config={config} />}
       <div className="explorer-body">
         <FilterList
           groups={groups}

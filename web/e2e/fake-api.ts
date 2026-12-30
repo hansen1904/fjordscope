@@ -121,7 +121,7 @@ const line = (q: URLSearchParams, v: (i: number) => number) => {
   return Array.from({ length: 31 }, (_, i) => ({ t: end - (30 - i) * step, v: v(i) }));
 };
 
-function services(q: URLSearchParams): Service[] {
+export function services(q: URLSearchParams): Service[] {
   const row = (name: string, environment: string, errorRatio: number): Service => ({
     name, environment, errorRatio, rate: 2.5, p95: 0.2, rateTrend: [2, 3, 2.5], errorTrend: [0, errorRatio, errorRatio], p95Trend: [0.1, 0.2, 0.2], signals: ["metrics", "logs", "traces"],
     instrumented: true, namespace: "",

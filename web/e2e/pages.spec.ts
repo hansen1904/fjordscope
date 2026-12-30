@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { drag, expect, param, test } from "./fake-api";
+import { drag, expect, param, services, test } from "./fake-api";
 
 test("services list problems first, per environment", async ({ page }) => {
   await page.goto("/#/services");
@@ -27,7 +27,7 @@ test("the service with the highest error rate is explained on top", async ({ pag
   await expect(top).toContainText("12% of payment requests fail in prod");
   await expect(top).toContainText("Above 5% since 12:51. It is below that now.");
   await expect(top).toContainText("7% of calls to api.cardpay.example fail.");
-  await expect(top).toContainText("Also failing: checkout 7%, which calls payment.");
+  await expect(top).toContainText("Also failing: checkout 7%, which depends on payment.");
   await expect(top.getByRole("link", { name: "See failing traces" })).toHaveAttribute("href", /(?=.*env=prod)(?=.*service%3Dpayment)(?=.*status%3Derror)/);
   await page.goto("/#/services?env=staging");
   await expect(page.locator(".services tbody tr")).toHaveCount(4);
@@ -35,6 +35,18 @@ test("the service with the highest error rate is explained on top", async ({ pag
   await page.goto("/#/services?show=logs");
   await expect(page.locator(".sources tbody tr").first()).toBeVisible();
   await expect(page.locator(".attention")).toHaveCount(0);
+});
+
+test("when a whole call chain fails, the service furthest down is explained", async ({ page }) => {
+  const failing = ["storefront", "checkout", "payment"];
+  await page.route("**/api/services?*", (route) =>
+    route.fulfill({ json: { warnings: [], services: services(new URLSearchParams("env=prod")).map((s) => (failing.includes(s.name) ? { ...s, errorRatio: 0.084 } : s)) } }),
+  );
+  await page.goto("/#/services");
+  const top = page.getByRole("region", { name: /payment requests fail/ });
+  await expect(top).toContainText("8.4% of payment requests fail in prod");
+  await expect(top).toContainText("7% of calls to api.cardpay.example fail.");
+  await expect(top).toContainText("Also failing: checkout 8.4%, storefront 8.4%, which depend on payment.");
 });
 
 test("sources that only send logs are listed apart, by namespace", async ({ page }) => {
