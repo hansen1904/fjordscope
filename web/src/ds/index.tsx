@@ -629,6 +629,7 @@ export function SidePanel({ open, onOpenChange, title, meta, actions, footer, ch
         style={{ ['--fs-panel-width' as any]: w + 'px' }}
         aria-describedby={undefined}
         onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => { if (e.target instanceof HTMLInputElement && e.target.value && ref.current?.contains(e.target)) e.preventDefault(); }}
         onOpenAutoFocus={(e) => { if (!autoFocus) e.preventDefault(); }}
       >
         {resizable && (

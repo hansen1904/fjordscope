@@ -6,7 +6,7 @@ import { slotColor, useSlot } from "./names";
 import { href, setParams, useRoute } from "./route";
 import { SpanDetails, SpanMeta } from "./Span";
 import { around, span as timeSpan } from "./time";
-import { buildTree, serviceTimes, usualDurations } from "./trace";
+import { buildTree, serviceTimes, type Tree, usualDurations } from "./trace";
 import { FlameGraph, Waterfall, type Zoom } from "./TraceChart";
 import { Card, CopyButton, Dot, icon, LinkButton, Notice, Page, ServiceName, useKeys } from "./ui";
 
@@ -56,32 +56,19 @@ function TraceView({ title, trace, logs, warnings }: ViewProps) {
   const tree = useMemo(() => buildTree(trace.spans), [trace]);
   const origins = trace.spans.filter((s) => s.errorStart);
   const view = params.get("view") === "flame" ? "flame" : "waterfall";
-  const usual = useApi<{ usual: Usual[] }>(`/api/traces/${encodeURIComponent(trace.id)}/usual`);
-  const usualOf = useMemo(() => usualDurations(usual.data?.usual ?? []), [usual.data]);
+  const usualOf = useUsual(trace.id);
   const originUsual = origins[0] && usualOf(origins[0]);
-  const [zoom, setZoom] = useState<Zoom | null>(null);
   const [open, setOpen] = useState(innerWidth > 820);
   const [tab, setTab] = useState("info");
   const [width, setWidth] = useState(480);
-  const [find, setFind] = useState("");
-  const [service, setService] = useState<string | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const search = useFind(tree);
+  const { found } = search;
 
   const selected = trace.spans.find((s) => s.id === params.get("span")) ?? origins[0] ?? tree.order[0]!;
   const select = (s: Span) => {
     setParams({ span: s.id }, true);
     setOpen(true);
   };
-  const found = useMemo(() => {
-    const words = find.trim().toLowerCase();
-    if (!words) return null;
-    return tree.order.filter((s) => `${s.service} ${s.name} ${Object.values(s.attributes).join(" ")}`.toLowerCase().includes(words));
-  }, [find, tree]);
-  const highlighted = preview ?? service;
-  const matches = useMemo(() => {
-    if (found) return new Set(found.map((s) => s.id));
-    return highlighted ? new Set(trace.spans.filter((s) => s.service === highlighted).map((s) => s.id)) : null;
-  }, [found, highlighted, trace]);
   const step = (d: 1 | -1) => {
     const order = found?.length ? found : tree.order;
     const next = order[order.indexOf(selected) + d];
@@ -96,8 +83,6 @@ function TraceView({ title, trace, logs, warnings }: ViewProps) {
   const http = root.attributes["http.response.status_code"] ?? root.attributes["http.status_code"];
   const services = [...new Set(trace.spans.map((s) => s.service))].sort();
   const linked = logs.filter((l) => !l.approximate).length;
-  const total = Math.max(1, trace.durationUs);
-  const Chart = view === "flame" ? FlameGraph : Waterfall;
   return (
     <Page
       fill
@@ -158,42 +143,17 @@ function TraceView({ title, trace, logs, warnings }: ViewProps) {
           )}
           {tree.missing.length > 0 && <Incomplete end={end} />}
           <Card className="trace-chart">
-            <div className="toolbar">
-              <SegmentedControl
-                aria-label="Trace view"
-                value={view}
-                onValueChange={(v) => setParams({ view: v === "waterfall" ? null : v }, true)}
-                options={[
-                  { value: "waterfall", label: "Waterfall" },
-                  { value: "flame", label: "Flame graph" },
-                ]}
-              />
-              <Input
-                icon={icon(icons.Search)}
-                placeholder="Find span"
-                aria-label="Find span"
-                value={find}
-                suffix={found && <span className="muted">{found.length}</span>}
-                onChange={(e) => setFind(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && found?.length) select(found[(found.indexOf(selected) + 1) % found.length]!);
-                  if (e.key === "Escape") setFind("");
-                }}
-              />
-              <Button className="end" disabled={!zoom} onClick={() => setZoom(null)}>
-                Reset zoom
-              </Button>
-            </div>
-            <Legend services={services} value={service} onValue={setService} onPreview={setPreview} />
-            <Chart tree={tree} total={total} zoom={zoom} onZoom={setZoom} selected={open ? selected : undefined} onSelect={select} matches={matches} usualOf={usualOf} />
-            <p className="muted hint">
-              {view === "waterfall" && (
-                <>
-                  <span className="usual-key" aria-hidden="true" /> Usual is the median of the same operation in the hour before this trace, without failed spans.{" "}
-                </>
-              )}
-              Drag across the spans to zoom into that time. Point at a service to highlight its spans.
-            </p>
+            <TraceSpans
+              trace={trace}
+              tree={tree}
+              search={search}
+              view={view}
+              onView={(v) => setParams({ view: v === "waterfall" ? null : v }, true)}
+              selected={selected}
+              marked={open}
+              onSelect={select}
+              usualOf={usualOf}
+            />
           </Card>
           <ServiceTimes spans={trace.spans} />
         </div>
@@ -225,6 +185,88 @@ function TraceView({ title, trace, logs, warnings }: ViewProps) {
   );
 }
 
+export type TraceViewName = "waterfall" | "flame";
+
+export function useUsual(id: string) {
+  const { data } = useApi<{ usual: Usual[] }>(id ? `/api/traces/${encodeURIComponent(id)}/usual` : null);
+  return useMemo(() => usualDurations(data?.usual ?? []), [data]);
+}
+
+export function useFind(tree: Tree) {
+  const [find, setFind] = useState("");
+  const found = useMemo(() => {
+    const words = find.trim().toLowerCase();
+    if (!words) return null;
+    return tree.order.filter((s) => `${s.service} ${s.name} ${Object.values(s.attributes).join(" ")}`.toLowerCase().includes(words));
+  }, [find, tree]);
+  return { find, setFind, found };
+}
+
+type TraceSpansProps = {
+  trace: Trace;
+  tree: Tree;
+  search: ReturnType<typeof useFind>;
+  view: TraceViewName;
+  onView: (v: TraceViewName) => void;
+  selected: Span;
+  marked?: boolean;
+  onSelect: (s: Span) => void;
+  usualOf: (s: Span) => number | undefined;
+};
+
+export function TraceSpans({ trace, tree, search: { find, setFind, found }, view, onView, selected, marked = true, onSelect, usualOf }: TraceSpansProps) {
+  const [zoom, setZoom] = useState<Zoom | null>(null);
+  const [service, setService] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const highlighted = preview ?? service;
+  const matches = useMemo(() => {
+    if (found) return new Set(found.map((s) => s.id));
+    return highlighted ? new Set(trace.spans.filter((s) => s.service === highlighted).map((s) => s.id)) : null;
+  }, [found, highlighted, trace]);
+  const services = [...new Set(trace.spans.map((s) => s.service))].sort();
+  const Chart = view === "flame" ? FlameGraph : Waterfall;
+  return (
+    <>
+      <div className="toolbar">
+        <SegmentedControl
+          aria-label="Trace view"
+          value={view}
+          onValueChange={(v) => onView(v === "flame" ? "flame" : "waterfall")}
+          options={[
+            { value: "waterfall", label: "Waterfall" },
+            { value: "flame", label: "Flame graph" },
+          ]}
+        />
+        <Input
+          icon={icon(icons.Search)}
+          placeholder="Find span"
+          aria-label="Find span"
+          value={find}
+          suffix={found && <span className="muted">{found.length}</span>}
+          onChange={(e) => setFind(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && found?.length) onSelect(found[(found.indexOf(selected) + 1) % found.length]!);
+            if (e.key === "Escape") setFind("");
+          }}
+        />
+        <Button className="end" disabled={!zoom} onClick={() => setZoom(null)}>
+          Reset zoom
+        </Button>
+      </div>
+      <Legend services={services} value={service} onValue={setService} onPreview={setPreview} />
+      <Chart tree={tree} total={Math.max(1, trace.durationUs)} zoom={zoom} onZoom={setZoom} selected={marked ? selected : undefined} onSelect={onSelect} matches={matches} usualOf={usualOf} />
+      <p className="muted hint">
+        {view === "waterfall" && (
+          <>
+            <span className="usual-key" aria-hidden="true" /> Usual is the median of the same operation in the hour before this trace, without failed spans.{" "}
+          </>
+        )}
+        Drag across the spans to zoom into that time. Point at a service to highlight its spans.
+      </p>
+    </>
+  );
+}
+
 function PanelFooter({ trace, logs }: { trace: Trace; logs: Log[] }) {
   const start = Math.floor(Date.parse(trace.start) / 1000) - 5;
   const end = Math.ceil(Date.parse(trace.start) / 1000 + trace.durationUs / 1e6) + 5;
@@ -240,7 +282,7 @@ function PanelFooter({ trace, logs }: { trace: Trace; logs: Log[] }) {
   );
 }
 
-function Incomplete({ end }: { end: number }) {
+export function Incomplete({ end }: { end: number }) {
   const [now, setNow] = useState(Date.now);
   const age = Math.round((now - end) / 1000);
   const fresh = age < 60;
@@ -267,7 +309,7 @@ function Legend({ services, value, onValue, onPreview }: { services: string[]; v
   return <ServiceLegend services={services.map((name) => ({ name, colorIndex: slot(name) }))} value={value} onValueChange={onValue} onPreviewChange={onPreview} />;
 }
 
-function ServiceTimes({ spans }: { spans: Span[] }) {
+export function ServiceTimes({ spans }: { spans: Span[] }) {
   const slot = useSlot();
   const rows = useMemo(() => serviceTimes(spans), [spans]);
   const own = rows.filter((r) => !r.external);

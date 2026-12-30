@@ -1,13 +1,12 @@
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import type { Span, SpanRow, Trace } from "./api";
-import { AttributeList, Button, icons, SidePanel, StatusBadge } from "./ds";
+import { AttributeList, icons, SidePanel, StatusBadge } from "./ds";
 import { clock, duration } from "./format";
 import { CopyRowLink, type PanelProps, StepButtons } from "./LogPanel";
 import { href } from "./route";
 import { SpanDetails, SpanMeta } from "./Span";
 import { buildTree } from "./trace";
-import { Waterfall, type Zoom } from "./TraceChart";
-import { useTrace } from "./TracePage";
+import { Incomplete, ServiceTimes, TraceSpans, type TraceViewName, useFind, useTrace, useUsual } from "./TracePage";
 import { Dot, icon, LinkButton, Notice } from "./ui";
 
 /** The details of a span in the Traces explorer. The rest of its trace is loaded for context. */
@@ -21,7 +20,7 @@ export function SpanPanel({ row, width, onWidth, onClose, onStep, onFilter }: Pa
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([k, value]) => ({ key: k.slice(prefix.length), value }));
   const open = (
-    <LinkButton size="md" icon={icon(icons.Waypoints)} href={href(["trace", row.traceId], { span: picked })}>
+    <LinkButton size="sm" icon={icon(icons.Waypoints)} href={href(["trace", row.traceId], { span: picked })}>
       Open full trace <span className="mono muted">{row.traceId.slice(0, 8)}</span>
     </LinkButton>
   );
@@ -55,8 +54,7 @@ export function SpanPanel({ row, width, onWidth, onClose, onStep, onFilter }: Pa
     >
       {data && span ? (
         <SpanDetails trace={data.trace} logs={data.logs} span={span} onSelect={(s) => setPicked(s.id)}>
-          {open}
-          <WholeTrace trace={data.trace} span={span} onSelect={(s) => setPicked(s.id)} />
+          <WholeTrace trace={data.trace} warnings={data.warnings} open={open} span={span} onSelect={(s) => setPicked(s.id)} />
         </SpanDetails>
       ) : (
         <div className="details">
@@ -82,24 +80,42 @@ export function SpanPanel({ row, width, onWidth, onClose, onStep, onFilter }: Pa
   );
 }
 
-function WholeTrace({ trace, span, onSelect }: { trace: Trace; span: Span; onSelect: (s: Span) => void }) {
+function WholeTrace({ trace, warnings, span, onSelect, open }: { trace: Trace; warnings: string[]; span: Span; onSelect: (s: Span) => void; open: ReactNode }) {
   const tree = useMemo(() => buildTree(trace.spans), [trace]);
-  const [zoom, setZoom] = useState<Zoom | null>(null);
+  const search = useFind(tree);
+  const usualOf = useUsual(trace.id);
+  const [view, setView] = useState<TraceViewName>("waterfall");
   const services = new Set(trace.spans.map((s) => s.service)).size;
+  const origin = trace.spans.find((s) => s.errorStart);
   return (
     <section className="whole-trace" aria-label="Whole trace">
-      <p>
+      <div className="whole-trace-head">
         <b>Whole trace</b>
         <span className="muted">
           {trace.spanCount} {trace.spanCount === 1 ? "span" : "spans"} · {services} {services === 1 ? "service" : "services"} · {duration(trace.durationUs)}
         </span>
-        {zoom && (
-          <Button size="sm" className="end" onClick={() => setZoom(null)}>
-            Reset zoom
-          </Button>
-        )}
-      </p>
-      <Waterfall tree={tree} total={Math.max(1, trace.durationUs)} zoom={zoom} onZoom={setZoom} selected={span} onSelect={onSelect} matches={null} />
+        {open}
+      </div>
+      {warnings.map((w) => (
+        <Notice key={w}>{w}</Notice>
+      ))}
+      {tree.missing.length > 0 && <Incomplete end={Date.parse(trace.start) + trace.durationUs / 1000} />}
+      {origin && !span.error && (
+        <button className="notice notice-error origin" onClick={() => onSelect(origin)}>
+          {icon(icons.CircleX)}
+          <span>
+            <b>
+              Error started in {origin.service} <code>{origin.name}</code>
+            </b>{" "}
+            {origin.statusMessage}
+          </span>
+        </button>
+      )}
+      <TraceSpans trace={trace} tree={tree} search={search} view={view} onView={setView} selected={span} onSelect={onSelect} usualOf={usualOf} />
+      <details>
+        <summary>Show time per service</summary>
+        <ServiceTimes spans={trace.spans} />
+      </details>
     </section>
   );
 }

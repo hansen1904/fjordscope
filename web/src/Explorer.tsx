@@ -45,7 +45,7 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
   const list = useApi<{ rows: Row[] }>(`${base}/list?${query}${slowest ? "&sort=duration" : ""}`);
   const histogram = useApi<Histogram>(`${base}/histogram?${query}`);
   const facets = useApi<{ facets: Facet[] }>(`${base}/facets?${query}`);
-  const [width, setWidth] = useState(signal === "spans" ? 620 : 460);
+  const [width, setWidth] = useState(signal === "spans" ? 760 : 460);
   const [folded, setFolded] = useState<boolean | null>(null);
   const saved = localStorage.getItem(COLLAPSED) === "1";
   const search = useRef<HTMLInputElement>(null);

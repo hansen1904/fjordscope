@@ -17,7 +17,7 @@ type Props = {
   onSelect: (s: Span) => void;
   /** Spans to highlight, or null when nothing is searched for. */
   matches: Set<string> | null;
-  usualOf?: (s: Span) => number | undefined;
+  usualOf: (s: Span) => number | undefined;
 };
 
 function useWidth() {
@@ -191,7 +191,7 @@ export function Waterfall(props: Props) {
   );
   const hidden = tree.order.length - shown;
   return (
-    <div className={`waterfall ${props.usualOf ? "" : "is-plain"}`} role="tree" aria-label="Spans" {...handlers}>
+    <div className="waterfall" role="tree" aria-label="Spans" {...handlers}>
       <div className="wf-row wf-head">
         <div className="wf-name">
           <b>Span</b> {hidden > 0 && <span className="muted">{hidden === 1 ? "1 span folded" : `${hidden} spans folded`}</span>}
@@ -241,7 +241,7 @@ function WaterfallRow({ entry, depth, open, onToggle, range: [a, b], width, char
   const left = Math.min(width, Math.max(0, (entry.startUs - a) * px));
   const w = Math.max(3, Math.min(width, (entry.endUs - a) * px) - left);
   const visible = entry.endUs >= a && entry.startUs <= b;
-  const usual = chart.usualOf?.(span);
+  const usual = chart.usualOf(span);
   const own = entry.spans.reduce((n, s) => n + s.durationUs, 0) / entry.spans.length;
   const difference = usual === undefined ? undefined : compareToUsual(own, usual);
   const usualWidth = usual === undefined ? 0 : Math.max(2, Math.min(width, (entry.startUs + usual - a) * px) - left);
@@ -254,7 +254,7 @@ function WaterfallRow({ entry, depth, open, onToggle, range: [a, b], width, char
       aria-selected={props.selected && !(group && open)}
       onClick={() => onSelect(span)}
     >
-      <div className="wf-name" style={{ paddingLeft: 8 + Math.min(depth, 14) * 14 }}>
+      <div className="wf-name" style={{ paddingLeft: `calc(8px + ${Math.min(depth, 14)} * var(--wf-indent, 14px))` }}>
         {entry.children.length > 0 ? (
           <button
             className="fold"

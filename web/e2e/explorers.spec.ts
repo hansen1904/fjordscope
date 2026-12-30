@@ -99,6 +99,23 @@ test("a picked span shows its whole trace, with every span", async ({ page }) =>
   await expect(trace.getByRole("treeitem")).toHaveCount(10);
 });
 
+test("a trace can be read without leaving the Traces page", async ({ page }) => {
+  await page.goto("/#/traces?range=30m&env=prod");
+  await page.locator(rows, { hasText: "SELECT stock" }).first().click();
+  const trace = page.getByRole("region", { name: "Whole trace" });
+  await expect(trace.getByRole("treeitem", { name: /cardpay/ })).toContainText("13× slower");
+  await trace.getByText("Show time per service").click();
+  await expect(trace.getByRole("columnheader", { name: "Self time" })).toBeVisible();
+  await trace.getByPlaceholder("Find span").fill("cardpay");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".fs-panel")).toContainText("Error started here: request timed out");
+  await page.keyboard.press("Escape");
+  await expect(trace.getByPlaceholder("Find span")).toHaveValue("");
+  await trace.getByRole("radio", { name: "Flame graph" }).click();
+  await expect(trace.locator(".flame-bar")).not.toHaveCount(0);
+  await expect(page).toHaveURL(/#\/traces\?/);
+});
+
 test("a link to a span or log that is no longer in the list still opens it", async ({ page }) => {
   await page.goto("/#/traces?range=5m&env=staging&sel=2026-03-10T11%3A59%3A00.310Z~s5");
   await expect(page.locator(".fs-panel")).toContainText("POST api.cardpay.example/v1/authorizations");
