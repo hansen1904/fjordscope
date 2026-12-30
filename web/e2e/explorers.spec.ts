@@ -116,6 +116,20 @@ test("a trace can be read without leaving the Traces page", async ({ page }) => 
   await expect(page).toHaveURL(/#\/traces\?/);
 });
 
+test("a picked trace fills two thirds of the results, and can be resized", async ({ page }) => {
+  await page.setViewportSize({ width: 1910, height: 1062 });
+  await page.goto("/#/traces?range=30m&env=prod");
+  await page.locator(rows).first().click();
+  const share = async () => (await page.locator(".fs-panel").boundingBox())!.width / (await page.locator(".list").boundingBox())!.width;
+  await expect.poll(share).toBeCloseTo(2 / 3, 2);
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await expect.poll(share).toBeCloseTo(2 / 3, 2);
+  const before = await share();
+  await page.getByRole("separator", { name: "Resize details panel" }).focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+  await expect.poll(share).toBeLessThan(before - 0.05);
+});
+
 test("a link to a span or log that is no longer in the list still opens it", async ({ page }) => {
   await page.goto("/#/traces?range=5m&env=staging&sel=2026-03-10T11%3A59%3A00.310Z~s5");
   await expect(page.locator(".fs-panel")).toContainText("POST api.cardpay.example/v1/authorizations");

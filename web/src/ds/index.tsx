@@ -592,6 +592,7 @@ export function Tooltip({ content, shortcut, side = 'top', align = 'center', ope
 
 /* ───────────────────────── Side panel ───────────────────────── */
 
+export type PanelWidth = number | `${number}%`;
 export interface SidePanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -604,7 +605,7 @@ export interface SidePanelProps {
   footer?: React.ReactNode;
   children?: React.ReactNode;
   /** Default 480px; never wider than 70% of its container. */
-  width?: number;
+  width?: PanelWidth;
   /** false keeps focus in the list so J and K keep working. Default true. */
   autoFocus?: boolean;
   /** A drag handle on the left edge (arrow keys too) sets the width, from minWidth to 70% of the container. */
@@ -615,10 +616,13 @@ export interface SidePanelProps {
   className?: string;
 }
 export function SidePanel({ open, onOpenChange, title, meta, actions, footer, children, width = 480, autoFocus = true, resizable, minWidth = 360, onWidthChange, className }: SidePanelProps) {
-  const [w, setW] = React.useState(width);
+  const [w, setW] = React.useState<PanelWidth>(width);
+  const [pixels, setPixels] = React.useState(minWidth);
   React.useEffect(() => { setW(width); }, [width]);
   const ref = React.useRef<HTMLDivElement>(null);
   const maxW = () => { const box = ref.current?.parentElement; return box ? Math.floor(box.clientWidth * 0.7) : 900; };
+  React.useLayoutEffect(() => { if (ref.current) setPixels(ref.current.offsetWidth); }, [w, open]);
+  const current = () => ref.current?.offsetWidth ?? minWidth;
   const apply = (n: number) => { const v = Math.max(minWidth, Math.min(maxW(), Math.round(n))); setW(v); onWidthChange?.(v); };
   const drag = React.useRef<{ x: number; w: number } | null>(null);
   return (
@@ -626,7 +630,7 @@ export function SidePanel({ open, onOpenChange, title, meta, actions, footer, ch
       <DialogPrimitive.Content
         ref={ref}
         className={cx('fs-panel', className)}
-        style={{ ['--fs-panel-width' as any]: w + 'px' }}
+        style={{ ['--fs-panel-width' as any]: typeof w === 'number' ? w + 'px' : w }}
         aria-describedby={undefined}
         onInteractOutside={(e) => e.preventDefault()}
         onEscapeKeyDown={(e) => { if (e.target instanceof HTMLInputElement && e.target.value && ref.current?.contains(e.target)) e.preventDefault(); }}
@@ -638,16 +642,16 @@ export function SidePanel({ open, onOpenChange, title, meta, actions, footer, ch
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize details panel"
-            aria-valuenow={w}
+            aria-valuenow={pixels}
             aria-valuemin={minWidth}
             tabIndex={0}
-            onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, w }; }}
+            onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, w: current() }; }}
             onPointerMove={(e) => { if (drag.current) apply(drag.current.w + (drag.current.x - e.clientX)); }}
             onPointerUp={() => { drag.current = null; }}
             onPointerCancel={() => { drag.current = null; }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft') { e.preventDefault(); apply(w + 16); }
-              else if (e.key === 'ArrowRight') { e.preventDefault(); apply(w - 16); }
+              if (e.key === 'ArrowLeft') { e.preventDefault(); apply(current() + 16); }
+              else if (e.key === 'ArrowRight') { e.preventDefault(); apply(current() - 16); }
             }}
           />
         )}

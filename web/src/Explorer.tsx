@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Config, type Facet, type Histogram, type Log, type SpanRow, useApi } from "./api";
-import { Button, Checkbox, FilterChip, type FilterGroup, FilterList, icons, Input, Kbd, sameDay, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
+import { Button, Checkbox, FilterChip, type FilterGroup, FilterList, icons, Input, Kbd, type PanelWidth, sameDay, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
 import { fieldLabel, formatFilter, parseFilter, valueLabel } from "./fields";
 import { clock, count, dateTime, duration } from "./format";
 import { LogPanel } from "./LogPanel";
@@ -45,7 +45,7 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
   const list = useApi<{ rows: Row[] }>(`${base}/list?${query}${slowest ? "&sort=duration" : ""}`);
   const histogram = useApi<Histogram>(`${base}/histogram?${query}`);
   const facets = useApi<{ facets: Facet[] }>(`${base}/facets?${query}`);
-  const [width, setWidth] = useState(signal === "spans" ? 760 : 460);
+  const [width, setWidth] = useState<PanelWidth>(signal === "spans" ? "66.67%" : 460);
   const [folded, setFolded] = useState<boolean | null>(null);
   const saved = localStorage.getItem(COLLAPSED) === "1";
   const search = useRef<HTMLInputElement>(null);
@@ -138,7 +138,7 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
                   </Checkbox>
                 )}
               </div>
-              <div className="list-scroll" style={selected ? { marginRight: `min(${width}px, 70%)` } : undefined} aria-busy={list.loading && !time.live}>
+              <div className="list-scroll" style={selected ? { marginRight: `min(${typeof width === "number" ? `${width}px` : width}, 70%)` } : undefined} aria-busy={list.loading && !time.live}>
                 {rows.length > 0 && <Rows signal={signal} rows={rows} selected={found} onSelect={select} slowest={slowest} showService={!one} showEnvironment={!time.env} />}
                 {list.data && !rows.length && (
                   <p className="empty center">
