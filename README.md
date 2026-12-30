@@ -45,6 +45,8 @@ The demo services log in different ways on purpose:
   Filter by clicking values on the left, or type terms such as
   `env:production namespace:portfolio health:critical -signal:logs`.
   Health is based on the error rate: a warning from 5% and critical from 10%.
+  Services can also be filtered by `service-namespace` and `language`, and by any
+  resource attribute you add under `service_filters` in the configuration.
   The search suggests keys and values as you type, and shows each finished
   term as a box. A box whose value no source has is marked.
 - **Service map:** calls between services. It needs VictoriaTraces to run with

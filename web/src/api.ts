@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-export type Config = { metrics: boolean; logs: boolean; traces: boolean; environmentLabels: string[] };
+export type Config = { metrics: boolean; logs: boolean; traces: boolean; environmentLabels: string[]; /** Keys of the filters on the services page that read an attribute. */ serviceFilters: string[] };
 /** Every service, and those that send more than logs, which get a colour each. */
 export type Names = { services: string[]; instrumented: string[]; environments: string[]; notSet: boolean; warnings: string[] };
 export type Status = Record<"metrics" | "logs" | "traces", "connected" | "failed" | "off">;
@@ -18,6 +18,8 @@ export type Service = {
   instrumented: boolean;
   /** Where its logs come from, such as a Kubernetes namespace. */
   namespace: string;
+  /** The values of each filter in Config.serviceFilters. Keys without any are left out. */
+  attributes: Record<string, string[]>;
 };
 export type Point = { t: number; v: number };
 export type Metrics = {

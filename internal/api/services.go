@@ -37,6 +37,9 @@ type Service struct {
 	// Namespace is where most of its data comes from, such as a Kubernetes
 	// namespace, when the data says so.
 	Namespace string `json:"namespace"`
+	// Attributes holds the values of each attribute filter, by its key. A
+	// service can have several, such as two languages. Keys without any are left out.
+	Attributes map[string][]string `json:"attributes"`
 }
 
 // sdkField is set by every OpenTelemetry SDK, and not by log collectors.
@@ -49,6 +52,8 @@ type sighting struct {
 	namespace string
 	hits      int
 	sdk       bool
+	// attributes are the values of the attribute filters, in their order.
+	attributes []string
 }
 
 // placeInfo is what all signals together say about one service.
@@ -57,17 +62,52 @@ type placeInfo struct {
 	namespace     string
 	namespaceHits int
 	instrumented  bool
+	attributes    map[string][]string
+}
+
+// attributeFields are the names that the attribute filters read.
+func (s *Server) attributeFields() []string {
+	var out []string
+	for _, f := range s.cfg.AttributeFilters() {
+		out = append(out, f.Fields...)
+	}
+	return out
+}
+
+// attributeValues reads the value of every attribute filter. The rename turns
+// a configured name into the one the backend uses.
+func (s *Server) attributeValues(f map[string]string, rename func([]string) []string) []string {
+	var out []string
+	for _, filter := range s.cfg.AttributeFilters() {
+		out = append(out, firstField(f, rename(filter.Fields)))
+	}
+	return out
+}
+
+func sameNames(names []string) []string { return names }
+
+// unique drops repeated names, and keeps the order.
+func unique(names []string) []string {
+	var out []string
+	for _, n := range names {
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 // storedPlaces lists the services that wrote logs or spans, with the fields
-// that hold their namespace. For logs it also asks which came from an SDK.
-func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, namespace []string) ([]sighting, error) {
+// that hold their namespace. For logs it also asks which came from an SDK. The
+// rename turns a configured name into the one that the signal uses.
+func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, rename func([]string) []string) ([]sighting, error) {
 	var by []string
-	extra := slices.Clone(namespace)
+	namespace := rename(s.cfg.Fields.Namespace)
+	extra := slices.Concat(namespace, rename(s.attributeFields()))
 	if sig.name == "logs" {
 		extra = append(extra, sdkField)
 	}
-	for _, f := range slices.Concat(sig.services, sig.environment, extra) {
+	for _, f := range unique(slices.Concat(sig.services, sig.environment, extra)) {
 		by = append(by, strconv.Quote(f))
 	}
 	body, err := s.query(ctx, sig.backend, "/select/logsql/query", url.Values{
@@ -84,14 +124,14 @@ func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, nam
 			return
 		}
 		hits, _ := strconv.Atoi(f["hits"])
-		out = append(out, sighting{p, firstField(f, namespace), hits, f[sdkField] != ""})
+		out = append(out, sighting{p, firstField(f, namespace), hits, f[sdkField] != "", s.attributeValues(f, rename)})
 	})
 	return out, err
 }
 
 // metricPlaces lists the services that report request metrics.
 func (s *Server) metricPlaces(ctx context.Context, tr timeRange) ([]sighting, error) {
-	by := slices.Concat(s.labels(), labelNames(s.cfg.Fields.Environment), labelNames(s.cfg.Fields.Namespace))
+	by := unique(slices.Concat(s.labels(), labelNames(s.cfg.Fields.Environment), labelNames(s.cfg.Fields.Namespace), labelNames(s.attributeFields())))
 	window := fmt.Sprintf("[%ds]", int(tr.end.Sub(tr.start).Seconds()))
 	res, err := s.promQuery(ctx, "/api/v1/query", url.Values{
 		"query": {fmt.Sprintf("count by (%s) (last_over_time(%s_count%s))", strings.Join(by, ", "), s.cfg.Metrics.DurationHistogram, window)},
@@ -100,7 +140,7 @@ func (s *Server) metricPlaces(ctx context.Context, tr timeRange) ([]sighting, er
 	var out []sighting
 	for _, smp := range res {
 		if p := s.metricPlace(smp.metric); p.service != "" {
-			out = append(out, sighting{place: p, namespace: firstField(smp.metric, labelNames(s.cfg.Fields.Namespace)), hits: 1})
+			out = append(out, sighting{place: p, namespace: firstField(smp.metric, labelNames(s.cfg.Fields.Namespace)), hits: 1, attributes: s.attributeValues(smp.metric, labelNames)})
 		}
 	}
 	return out, err
@@ -121,12 +161,12 @@ func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo
 	}
 	if s.cfg.Backends.Traces != "" {
 		wg.Go(func() {
-			found[1], errs[1] = s.storedPlaces(ctx, s.spanSignal(), tr, resourceFields(s.cfg.Fields.Namespace))
+			found[1], errs[1] = s.storedPlaces(ctx, s.spanSignal(), tr, resourceFields)
 		})
 	}
 	if s.cfg.Backends.Logs != "" {
 		wg.Go(func() {
-			found[2], errs[2] = s.storedPlaces(ctx, s.logSignal(), tr, s.cfg.Fields.Namespace)
+			found[2], errs[2] = s.storedPlaces(ctx, s.logSignal(), tr, sameNames)
 		})
 	}
 	wg.Wait()
@@ -140,7 +180,7 @@ func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo
 		for _, f := range found[i] {
 			info := out[f.place]
 			if info == nil {
-				info = &placeInfo{}
+				info = &placeInfo{attributes: map[string][]string{}}
 				out[f.place] = info
 			}
 			if !slices.Contains(info.signals, signal) {
@@ -152,6 +192,16 @@ func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo
 			if f.namespace != "" && f.hits > info.namespaceHits {
 				info.namespace, info.namespaceHits = f.namespace, f.hits
 			}
+			for i, filter := range s.cfg.AttributeFilters() {
+				if v := f.attributes[i]; v != "" && !slices.Contains(info.attributes[filter.Key], v) {
+					info.attributes[filter.Key] = append(info.attributes[filter.Key], v)
+				}
+			}
+		}
+	}
+	for _, info := range out {
+		for _, values := range info.attributes {
+			slices.Sort(values)
 		}
 	}
 	return out, warnings
@@ -214,6 +264,7 @@ func (s *Server) getServices(r *http.Request) (any, error) {
 			svc := numbers[p]
 			svc.Name, svc.Environment, svc.Signals = p.service, p.environment, info.signals
 			svc.Instrumented, svc.Namespace = info.instrumented, info.namespace
+			svc.Attributes = info.attributes
 			services = append(services, svc)
 		}
 	}

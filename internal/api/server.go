@@ -69,9 +69,14 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) getConfig(*http.Request) (any, error) {
 	b := s.cfg.Backends
+	filters := []string{}
+	for _, f := range s.cfg.AttributeFilters() {
+		filters = append(filters, f.Key)
+	}
 	return map[string]any{
 		"metrics": b.Metrics != "", "logs": b.Logs != "", "traces": b.Traces != "",
 		"environmentLabels": labelNames(s.cfg.Fields.Environment),
+		"serviceFilters":    filters,
 	}, nil
 }
 
