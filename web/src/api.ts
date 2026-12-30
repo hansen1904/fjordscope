@@ -4,7 +4,7 @@ export type Config = { metrics: boolean; logs: boolean; traces: boolean; environ
 /** Every service, and those that send more than logs, which get a colour each. */
 export type Names = { services: string[]; instrumented: string[]; environments: string[]; notSet: boolean; warnings: string[] };
 export type Status = Record<"metrics" | "logs" | "traces", "connected" | "failed" | "off">;
-export const SERVICE_TYPES = ["service", "database", "queue", "external", "unknown"] as const;
+export const SERVICE_TYPES = ["service", "database", "queue", "external", "unknown", "logs"] as const;
 export type ServiceType = (typeof SERVICE_TYPES)[number];
 export type Service = {
   name: string;

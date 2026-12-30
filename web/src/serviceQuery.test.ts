@@ -106,3 +106,14 @@ test("rows can be found by type, and every key is suggested before typing", () =
   const keys = [...KEYS, "language", "team", "region", "cluster"];
   assert.equal(suggest("", rows, parseQuery(""), keys).length, keys.length);
 });
+
+test("sources with only logs are left out until picked, but always counted by type", () => {
+  const rows = [...ROWS, row("etcd", "prod", "etcd-system", ["logs"], null, {}, "logs")];
+  const found = (q: string) => rows.filter((r) => matches(r, parseQuery(q))).map((r) => r.name);
+  assert.deepEqual(found("etcd"), []);
+  assert.deepEqual(found("-type:logs etcd"), []);
+  assert.deepEqual(found("type:logs"), ["etcd"]);
+  assert.equal(found("type:logs type:service").length, 5);
+  assert.equal(facetCounts(rows, parseQuery("etcd"), "type").find((v) => v.value === "logs")?.count, 1);
+  assert.deepEqual(facetCounts(rows, parseQuery("etcd"), "namespace"), []);
+});

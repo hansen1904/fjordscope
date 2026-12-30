@@ -273,7 +273,10 @@ func (s *Server) getServices(r *http.Request) (any, error) {
 			svc := numbers[p]
 			svc.Name, svc.Environment, svc.Signals = p.service, p.environment, info.signals
 			svc.Instrumented, svc.Namespace = info.instrumented, info.namespace
-			svc.Attributes, svc.Type = info.attributes, typeService
+			svc.Attributes, svc.Type = info.attributes, typeLogs
+			if info.instrumented {
+				svc.Type = typeService
+			}
 			services = append(services, svc)
 		}
 	}

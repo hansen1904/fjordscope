@@ -128,7 +128,7 @@ export function services(q: URLSearchParams): Service[] {
     instrumented: true, namespace: "", attributes: { "service-namespace": ["shop"], language: [LANGUAGES[name] ?? "go"], team: [name === "payment" ? "Money team" : "web"] }, type: "service", system: "", filter: "",
   });
   const logsOnly = (name: string, namespace: string): Service => ({
-    ...row(name, "prod", 0), rate: null, errorRatio: null, p95: null, rateTrend: null, errorTrend: null, p95Trend: null, signals: ["logs"], instrumented: false, namespace, attributes: {},
+    ...row(name, "prod", 0), rate: null, errorRatio: null, p95: null, rateTrend: null, errorTrend: null, p95Trend: null, signals: ["logs"], instrumented: false, namespace, attributes: {}, type: "logs",
   });
   const all = ["prod", "staging"].flatMap((env) => SERVICES.filter((s) => s !== "notifications").map((s) => row(s, env, env === "prod" ? ({ payment: 0.12, checkout: 0.07 }[s] ?? 0) : 0)));
   all.push({ ...row("notifications", "prod", 0), rate: null, errorRatio: null, p95: null, rateTrend: null, errorTrend: null, p95Trend: null });

@@ -19,6 +19,7 @@ const (
 	typeQueue    = "queue"
 	typeExternal = "external"
 	typeUnknown  = "unknown"
+	typeLogs     = "logs"
 )
 
 const (

@@ -62,10 +62,13 @@ export function valuesOf(r: Listed, key: Key): string[] {
   }
 }
 
+export const picksOnlyLogs = (q: Query) => q.terms.some((t) => t.key === "type" && t.value === "logs" && !t.exclude);
+
 /** Whether a row matches. Terms of the skipped key are left out, for counting its values. */
 export function matches(r: Listed, q: Query, skip?: Key): boolean {
   const text = `${r.name} ${r.namespace}`.toLowerCase();
   if (!q.words.every((w) => text.includes(w))) return false;
+  if (r.type === "logs" && skip !== "type" && !picksOnlyLogs(q)) return false;
   for (const key of new Set(q.terms.map((t) => t.key))) {
     if (key === skip) continue;
     const has = valuesOf(r, key);

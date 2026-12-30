@@ -65,6 +65,7 @@ func main() {
 
 	prod, staging := newShop(ctx, base, "prod"), newShop(ctx, base, "staging")
 	log.Printf("sending demo traffic to %s", base)
+	go collectedLogs(ctx, base)
 	fast, slow := time.NewTicker(400*time.Millisecond), time.NewTicker(3*time.Second)
 	defer fast.Stop()
 	defer slow.Stop()
@@ -76,6 +77,24 @@ func main() {
 			go prod.order()
 		case <-slow.C:
 			go staging.order()
+		}
+	}
+}
+
+func collectedLogs(ctx context.Context, base string) {
+	tick := time.NewTicker(5 * time.Second)
+	defer tick.Stop()
+	for {
+		for name, message := range map[string]string{"coredns": "[INFO] plugin/reload: Running configuration", "traefik": "configuration loaded"} {
+			postJSONLine(base, "service_name", map[string]string{
+				"service_name": name, "environment": "prod", "k8s.namespace.name": "kube-system",
+				"time": time.Now().Format(time.RFC3339Nano), "severity": "info", "message": message,
+			})
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
 		}
 	}
 }

@@ -40,8 +40,8 @@ The demo services log in different ways on purpose:
 - **Services:** request rate, error rate and latency per environment, with the
   releases, operations and dependencies of each service. A service is anything
   that sends traces, request metrics or logs from an OpenTelemetry SDK. Sources
-  that only have collected logs, such as Kubernetes workloads, are listed apart,
-  by namespace, with a link to their logs.
+  that only have collected logs, such as Kubernetes workloads, are hidden until
+  you pick **Only logs** under type, and link to their logs.
   Filter by clicking values on the left, or type terms such as
   `env:production namespace:portfolio health:critical -signal:logs`.
   Health is based on the error rate: a warning from 5% and critical from 10%.

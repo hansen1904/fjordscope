@@ -32,8 +32,8 @@ test("the service with the highest error rate is explained on top", async ({ pag
   await page.goto("/#/services?env=staging");
   await expect(page.locator(".services tbody tr")).toHaveCount(4);
   await expect(page.locator(".attention")).toHaveCount(0);
-  await page.goto("/#/services?show=logs");
-  await expect(page.locator(".sources tbody tr").first()).toBeVisible();
+  await page.goto("/#/services?q=type:logs");
+  await expect(page.locator(".services tbody tr")).toHaveCount(2);
   await expect(page.locator(".attention")).toHaveCount(0);
 });
 
@@ -49,23 +49,29 @@ test("when a whole call chain fails, the service furthest down is explained", as
   await expect(top).toContainText("Also failing: checkout 8.4%, storefront 8.4%, which depend on payment.");
 });
 
-test("sources that only send logs are listed apart, by namespace", async ({ page }) => {
+test("sources that only send logs are hidden until picked", async ({ page }) => {
   await page.goto("/#/services");
-  await expect(page.locator(".services tbody tr")).toHaveCount(13);
-  await expect(page.locator(".services .dot")).toHaveCount(0);
-  await expect(page.getByRole("tab", { name: /Services/ })).toContainText("9");
-  const tab = page.getByRole("tab", { name: /Only logs/ });
-  await expect(tab).toContainText("2");
-  await tab.click();
-  expect(param(page, "show")).toBe("logs");
-  const rows = page.locator(".sources tbody tr");
-  await expect(rows).toHaveText([/kustomize-controller.*flux-system/, /coredns.*kube-system/]);
-  await expect(page.locator(".sources .dot")).toHaveCount(0);
+  const rows = page.locator(".services tbody tr");
+  const filters = page.getByRole("complementary", { name: "Filters" });
+  const show = page.getByRole("button", { name: /with only logs/ });
+  await expect(rows).toHaveCount(13);
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  await expect(filters.getByRole("checkbox", { name: /^Only logs.*2/ })).toBeVisible();
+  await expect(filters.getByRole("checkbox", { name: /^kube-system/ })).toHaveCount(0);
+  await expect(show).toHaveText("Show 2 with only logs");
   await page.getByRole("combobox", { name: "Search services" }).fill("kube-system");
-  await expect(rows).toHaveCount(1);
-  await expect(rows.getByRole("link", { name: "View logs of coredns" })).toHaveAttribute("href", /#\/logs\?.*service%3Dcoredns/);
+  await expect(rows).toHaveCount(0);
+  await expect(show).toHaveText("Show 1 with only logs");
+  await show.click();
+  await expect(rows).toHaveText([/coredns.*kube-system.*Only logs/]);
+  await expect(show).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("tab", { name: /Only logs/ })).toHaveAttribute("aria-selected", "true");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.getByRole("link", { name: "coredns" })).toHaveAttribute("href", /#\/logs\?.*service%3Dcoredns/);
+  await rows.first().click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Logs");
+  await page.goto("/#/services?q=type:service+type:logs");
+  await expect(rows).toHaveCount(11);
 });
 
 test("the filters on the left add key:value terms to the search", async ({ page }) => {
@@ -75,11 +81,11 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   const filters = page.getByRole("complementary", { name: "Filters" });
   const box = (shown: string) => page.getByRole("button", { name: `${shown} filter`, exact: true });
   await expect(rows).toHaveCount(13);
-  // The search fills the column next to the filters, above the tabs.
-  const [bar, list, results, tabs] = await Promise.all([page.locator(".results .search .fs-input"), filters, page.locator(".results"), page.getByRole("tablist")].map((l) => l.boundingBox()));
+  // The search fills the column next to the filters, above the toolbar.
+  const [bar, list, results, toolbar] = await Promise.all([page.locator(".results .search .fs-input"), filters, page.locator(".results"), page.locator(".toolbar")].map((l) => l.boundingBox()));
   expect(bar!.x).toBeGreaterThan(list!.x + list!.width);
   expect(Math.abs(bar!.width - results!.width)).toBeLessThan(2);
-  expect(bar!.y + bar!.height).toBeLessThanOrEqual(tabs!.y);
+  expect(bar!.y + bar!.height).toBeLessThanOrEqual(toolbar!.y);
 
   // A click on a value adds its term as a box. The environment is the one chosen for every page.
   await filters.getByRole("checkbox", { name: /^staging/ }).click();
@@ -115,7 +121,6 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await expect(box("health:unknown")).toBeVisible();
   await expect(search).toHaveValue("");
   await expect(rows).toHaveText([/notifications/]);
-  await expect(page.getByRole("tab", { name: /Only logs/ })).toContainText("2");
 
   // A typo is marked, and Backspace brings the last box back to be fixed.
   await search.pressSequentially("health:eror ");
@@ -184,9 +189,8 @@ test("services can be filtered by attributes, those from the configuration inclu
   }
 
   // Sources with only logs have none of these.
-  await page.goto("/#/services?show=logs");
-  await expect(filters.getByRole("button", { name: "namespace", exact: true })).toBeVisible();
-  await expect(filters.getByRole("button", { name: "language", exact: true })).toHaveCount(0);
+  await page.goto("/#/services?q=type:logs+language:java");
+  await expect(rows).toHaveCount(0);
 });
 
 test("a time selected in a service chart leads to its traces and logs", async ({ page }) => {
@@ -309,5 +313,4 @@ test("databases, queues and external APIs are listed, and can be filtered by typ
   await page.goto("/#/services");
   await page.getByRole("combobox", { name: "Search services" }).pressSequentially("type:service ");
   await expect(rows).toHaveCount(9);
-  await expect(page.getByRole("tab", { name: /Only logs/ })).toContainText("2");
 });

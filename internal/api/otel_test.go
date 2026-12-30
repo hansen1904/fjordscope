@@ -112,12 +112,12 @@ func TestServices(t *testing.T) {
 	load("/api/services?start=1000&end=2000", &list)
 	var rows []string
 	for _, s := range list.Services {
-		rows = append(rows, fmt.Sprint(s.Name, "/", s.Environment, s.Signals, s.Rate != nil, " instrumented=", s.Instrumented, " ns=", s.Namespace, " ", s.Attributes))
+		rows = append(rows, fmt.Sprint(s.Name, "/", s.Environment, s.Signals, s.Rate != nil, " instrumented=", s.Instrumented, " ns=", s.Namespace, " ", s.Attributes, " ", s.Type))
 	}
-	want := "cron/[logs] false instrumented=false ns=jobs map[]" +
-		" mailer/[logs] false instrumented=true ns= map[language:[go] team:[post]]" +
-		" pay/prod[metrics traces logs] true instrumented=true ns=payments map[language:[go java] service-namespace:[shop] team:[money]]" +
-		" pay/staging[metrics] true instrumented=true ns=payments-staging map[team:[money]]"
+	want := "cron/[logs] false instrumented=false ns=jobs map[] logs" +
+		" mailer/[logs] false instrumented=true ns= map[language:[go] team:[post]] service" +
+		" pay/prod[metrics traces logs] true instrumented=true ns=payments map[language:[go java] service-namespace:[shop] team:[money]] service" +
+		" pay/staging[metrics] true instrumented=true ns=payments-staging map[team:[money]] service"
 	if got := strings.Join(rows, " "); got != want {
 		t.Fatalf("got  %s\nwant %s", got, want)
 	}
