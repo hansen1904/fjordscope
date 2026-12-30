@@ -113,6 +113,7 @@ test("a trace can be read without leaving the Traces page", async ({ page }) => 
   await expect(trace.getByPlaceholder("Find span")).toHaveValue("");
   await trace.getByRole("radio", { name: "Flame graph" }).click();
   await expect(trace.locator(".flame-bar")).not.toHaveCount(0);
+  expect(await trace.locator(".flame").evaluate((f) => f.scrollWidth - f.clientWidth)).toBe(0);
   await expect(page).toHaveURL(/#\/traces\?/);
 });
 

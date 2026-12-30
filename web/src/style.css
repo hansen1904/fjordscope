@@ -164,7 +164,7 @@ code, .mono { font-family: var(--font-mono); font-size: 12px; }
 .whole-trace-head > :last-child { margin-left: auto; }
 .whole-trace summary { cursor: pointer; font-weight: 600; }
 .whole-trace details .fs-card, .whole-trace details > :last-child { overflow-x: auto; }
-.whole-trace .flame { max-height: 360px; overflow: auto; }
+.whole-trace .flame { max-height: 360px; margin: 0 -4px; padding: 0 4px; overflow: auto; }
 .whole-trace .waterfall { max-height: 360px; overflow: auto; }
 .whole-trace .wf-head { position: sticky; top: 0; z-index: 5; background: var(--surface); }
 .why { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
