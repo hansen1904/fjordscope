@@ -14,7 +14,7 @@ test("a failed trace says where the error started and why", async ({ page }) => 
 });
 
 test("the flame graph can be zoomed and searched", async ({ page }) => {
-  await page.goto(`/#/trace/${FAILED}`);
+  await page.goto(`/#/trace/${FAILED}?view=flame`);
   const reset = page.getByRole("button", { name: "Reset zoom" });
   await expect(reset).toBeDisabled();
   await drag(page, ".flame-body", 0.05, 0.25);
@@ -35,6 +35,15 @@ test("the waterfall folds repeated calls", async ({ page }) => {
   await expect(rows).toHaveCount(10);
   await page.getByRole("button", { name: "Fold", exact: true }).first().click();
   await expect(rows).toHaveCount(1);
+});
+
+test("the waterfall compares each span with how long it usually takes", async ({ page }) => {
+  await page.goto(`/#/trace/${FAILED}`);
+  const row = (name: string) => page.getByRole("treeitem").filter({ hasText: name });
+  await expect(row("cardpay").locator(".wf-num")).toHaveText([/650 ms/, "50 ms", "13× slower"]);
+  await expect(row("SELECT stock").locator(".wf-num")).toHaveText([/120 ms/, "4 × 28 ms", "as usual"]);
+  await expect(row("POST /charge").locator(".wf-num")).toHaveText([/680 ms/, "–", "–"]);
+  await expect(page.getByRole("button", { name: /Error started in payment/ })).toContainText("took 650 ms, usually 50 ms");
 });
 
 test("an incomplete trace shows the spans without a parent", async ({ page }) => {

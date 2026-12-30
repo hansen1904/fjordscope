@@ -525,6 +525,8 @@ export function Tooltip({ content, shortcut, side = 'top', align = 'center', ope
   );
 }
 
+
+export type PanelWidth = number | `${number}%`;
 export interface SidePanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -533,7 +535,7 @@ export interface SidePanelProps {
   actions?: React.ReactNode;
   footer?: React.ReactNode;
   children?: React.ReactNode;
-  width?: number;
+  width?: PanelWidth;
   autoFocus?: boolean;
   resizable?: boolean;
   minWidth?: number;
@@ -541,10 +543,13 @@ export interface SidePanelProps {
   className?: string;
 }
 export function SidePanel({ open, onOpenChange, title, meta, actions, footer, children, width = 480, autoFocus = true, resizable, minWidth = 360, onWidthChange, className }: SidePanelProps) {
-  const [w, setW] = React.useState(width);
+  const [w, setW] = React.useState<PanelWidth>(width);
+  const [pixels, setPixels] = React.useState(minWidth);
   React.useEffect(() => { setW(width); }, [width]);
   const ref = React.useRef<HTMLDivElement>(null);
   const maxW = () => { const box = ref.current?.parentElement; return box ? Math.floor(box.clientWidth * 0.7) : 900; };
+  React.useLayoutEffect(() => { if (ref.current) setPixels(ref.current.offsetWidth); }, [w, open]);
+  const current = () => ref.current?.offsetWidth ?? minWidth;
   const apply = (n: number) => { const v = Math.max(minWidth, Math.min(maxW(), Math.round(n))); setW(v); onWidthChange?.(v); };
   const drag = React.useRef<{ x: number; w: number } | null>(null);
   return (
@@ -552,9 +557,10 @@ export function SidePanel({ open, onOpenChange, title, meta, actions, footer, ch
       <DialogPrimitive.Content
         ref={ref}
         className={cx('fs-panel', className)}
-        style={{ ['--fs-panel-width' as any]: w + 'px' }}
+        style={{ ['--fs-panel-width' as any]: typeof w === 'number' ? w + 'px' : w }}
         aria-describedby={undefined}
         onInteractOutside={(e) => e.preventDefault()}
+        onEscapeKeyDown={(e) => { if (e.target instanceof HTMLInputElement && e.target.value && ref.current?.contains(e.target)) e.preventDefault(); }}
         onOpenAutoFocus={(e) => { if (!autoFocus) e.preventDefault(); }}
       >
         {resizable && (
@@ -563,16 +569,16 @@ export function SidePanel({ open, onOpenChange, title, meta, actions, footer, ch
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize details panel"
-            aria-valuenow={w}
+            aria-valuenow={pixels}
             aria-valuemin={minWidth}
             tabIndex={0}
-            onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, w }; }}
+            onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, w: current() }; }}
             onPointerMove={(e) => { if (drag.current) apply(drag.current.w + (drag.current.x - e.clientX)); }}
             onPointerUp={() => { drag.current = null; }}
             onPointerCancel={() => { drag.current = null; }}
             onKeyDown={(e) => {
-              if (e.key === 'ArrowLeft') { e.preventDefault(); apply(w + 16); }
-              else if (e.key === 'ArrowRight') { e.preventDefault(); apply(w - 16); }
+              if (e.key === 'ArrowLeft') { e.preventDefault(); apply(current() + 16); }
+              else if (e.key === 'ArrowRight') { e.preventDefault(); apply(current() - 16); }
             }}
           />
         )}
@@ -618,6 +624,7 @@ export interface LineSeries {
   values: Array<number | null>;
   colorIndex?: number;
   dashed?: boolean;
+  area?: boolean;
 }
 export interface LineChartProps {
   title?: React.ReactNode;
@@ -754,6 +761,21 @@ export function LineChart({
     return d;
   };
 
+  const areaPath = (vals: Array<number | null>) => {
+    let d = '', from = -1;
+    for (let i = 0; i <= vals.length; i++) {
+      const v = vals[i];
+      if (v != null) {
+        d += (from < 0 ? `M${x(i).toFixed(1)} ${y(0).toFixed(1)}` : '') + `L${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
+        if (from < 0) from = i;
+      } else if (from >= 0) {
+        d += `L${x(i - 1).toFixed(1)} ${y(0).toFixed(1)}Z`;
+        from = -1;
+      }
+    }
+    return d;
+  };
+
   const idxAt = (clientX: number) => {
     const r = wrapRef.current!.querySelector('svg')!.getBoundingClientRect();
     const px = clientX - r.left - M.left;
@@ -884,6 +906,7 @@ export function LineChart({
             ))}
             {hasData && (
               <g clipPath={`url(#fs-clip${uid})`}>
+                {visible.filter((v) => v.s.area).map((v) => <path key={v.s.name} className="fs-area" d={areaPath(v.s.values)} style={{ fill: seriesColor(v.slot) }} />)}
                 {visible.map((v) => <path key={v.s.name} className="fs-line" d={path(v.s.values)} style={{ stroke: seriesColor(v.slot), strokeDasharray: v.s.dashed ? '5 3' : undefined, opacity: highlight && highlight !== v.s.name ? 0.15 : undefined }} />)}
               </g>
             )}

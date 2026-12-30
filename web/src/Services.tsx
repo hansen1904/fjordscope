@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Service, useApi } from "./api";
+import { type Config, type Edge, type Service, useApi } from "./api";
+import { Attention } from "./Attention";
+import { whereToLook } from "./callChain";
 import { Button, FilterChip, type FilterGroup, FilterList, icons, Select, Sparkline, Tab, TabList, TabPanel, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs } from "./ds";
 import { CRITICAL, HEALTH, health, isProblem, percent, rate, seconds, WARNING } from "./format";
 import { useNames } from "./names";
@@ -59,8 +61,10 @@ const TONES: Record<string, "error" | "warn"> = { critical: "error", warning: "w
 const worstFirst = <T extends { value: string }>(values: T[]) => values.toSorted((a, b) => HEALTH.findIndex((h) => h === a.value) - HEALTH.findIndex((h) => h === b.value));
 const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "health", "signal", "namespace"], logs: ["env", "namespace"] };
 
-export function ServiceList() {
+export function ServiceList({ config }: { config: Config }) {
   const time = useTime();
+  const map = useApi<{ edges: Edge[] }>(config.traces ? `/api/map?start=${time.start}&end=${time.end}` : null);
+  const edges = map.data?.edges ?? [];
   const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}`);
   const { names } = useNames();
   const { params } = useRoute();
@@ -74,6 +78,7 @@ export function ServiceList() {
   const found = (t: string) => kind(t).filter((s) => matches(s, query));
   const rows = found("services").sort(compare(sort));
   const distinct = (list: Service[]) => new Set(list.map((s) => s.name)).size;
+  const worst = !config.traces || map.data || map.error ? whereToLook(rows, edges) : undefined;
   const critical = new Set(rows.filter((s) => health(s.errorRatio) === "critical").map((s) => s.name));
   const warning = new Set(rows.filter((s) => health(s.errorRatio) === "warning" && !critical.has(s.name)).map((s) => s.name));
   if (data && names && !names.services.length && !data.warnings.length) {
@@ -117,6 +122,7 @@ export function ServiceList() {
     <Page env title="Services">
       {error && <Notice tone="error">{error}</Notice>}
       {data?.warnings.map((w) => <Notice key={w}>{w}</Notice>)}
+      {tab === "services" && config.metrics && worst && <Attention key={`${worst.name}/${worst.environment}`} service={worst} rows={all} edges={edges} config={config} />}
       <div className="explorer-body">
         <FilterList
           groups={groups}

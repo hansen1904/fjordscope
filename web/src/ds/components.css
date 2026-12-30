@@ -172,6 +172,7 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-chart-plot { position: relative; outline: none; border-radius: var(--radius); }
 .fs-chart-plot:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .fs-chart-svg { display: block; overflow: visible; font-family: var(--font-sans); }
+.fs-area { opacity: 0.14; stroke: none; }
 .fs-chart.is-loading .fs-chart-svg { opacity: 0.45; transition: opacity 120ms; }
 .fs-grid { stroke: var(--border); stroke-width: 1; shape-rendering: crispEdges; }
 .fs-tick { fill: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }

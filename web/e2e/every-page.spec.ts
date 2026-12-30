@@ -3,13 +3,14 @@ import { expect, FAILED, test } from "./fake-api";
 
 const PAGES = {
   services: ["/#/services", ".services tbody tr"],
-  service: ["/#/services/payment?env=prod", ".charts svg"],
+  service: ["/#/services/payment?env=prod", ".charts .fs-chart-svg"],
   map: ["/#/map", ".map a"],
   metrics: ["/#/metrics?env=prod&by=service_name", ".metric-main tbody tr"],
   logs: ["/#/logs?range=30m", ".list tbody tr"],
   traces: ["/#/traces?range=30m", ".list tbody tr"],
-  "flame graph": [`/#/trace/${FAILED}`, ".trace-summary"],
-  waterfall: [`/#/trace/${FAILED}?view=waterfall`, ".trace-summary"],
+  "a picked span": ["/#/traces?range=30m&env=prod&sel=2026-03-10T11%3A59%3A00.310Z~s5", ".whole-trace [aria-selected=true]"],
+  "flame graph": [`/#/trace/${FAILED}?view=flame`, ".trace-summary"],
+  waterfall: [`/#/trace/${FAILED}`, ".trace-summary"],
 } as const;
 
 for (const [name, [url, ready]] of Object.entries(PAGES)) {

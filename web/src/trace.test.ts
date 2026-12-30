@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Span } from "./api.ts";
-import { ancestors, buildTree, flameRows, serviceTimes, startCollapsed, timeTicks, treeRows } from "./trace.ts";
+import { ancestors, buildTree, compareToUsual, flameRows, serviceTimes, startCollapsed, timeTicks, treeRows, usualDurations } from "./trace.ts";
 
 const span = (id: string, parentId: string, offsetUs: number, durationUs: number, more: Partial<Span> = {}): Span => ({
   id, parentId, offsetUs, durationUs, service: "web", name: id, start: "", error: false, errorStart: false, kind: "server", status: "Unset",
@@ -50,4 +50,17 @@ test("time is counted where it was spent, and calls outside the trace are listed
 test("axis marks are round and stay inside the range", () => {
   assert.deepEqual(timeTicks(0, 2_150_000, 5), [0, 500_000, 1_000_000, 1_500_000, 2_000_000]);
   assert.deepEqual(timeTicks(130, 150, 2), [130, 140, 150]);
+});
+
+test("a span is compared with the usual time of the same operation", () => {
+  const text = (us: number, usual: number) => compareToUsual(us, usual).text;
+  assert.equal(text(1_170_000, 84_000), "14× slower");
+  assert.equal(text(3_000, 2_000), "1.5× slower");
+  assert.equal(text(2_000, 10_000), "5× faster");
+  assert.equal(text(110_000, 100_000), "as usual");
+  assert.equal(text(900, 100), "as usual");
+  assert.equal(text(5_000, 0), "5000× slower");
+  const usual = usualDurations([{ service: "web", name: "GET /", kind: "server", p50Us: 5 }]);
+  assert.equal(usual(span("a", "", 0, 9, { name: "GET /" })), 5);
+  assert.equal(usual(span("a", "", 0, 9, { name: "GET /", kind: "client" })), undefined);
 });

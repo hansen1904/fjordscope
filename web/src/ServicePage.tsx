@@ -5,7 +5,7 @@ import { count, duration, health, isProblem, percent, rate, seconds } from "./fo
 import { useNames, useSlot } from "./names";
 import { href } from "./route";
 import { span, useTime, zoomTo } from "./time";
-import { Card, ErrorRate, icon, LinkButton, Notice, Page, PROBLEM, problemIcon, ServiceName } from "./ui";
+import { Card, ErrorRate, icon, LinkButton, Notice, Page, PROBLEM, PROBLEM_SLOT, problemIcon, ServiceName } from "./ui";
 
 const GREY = 8;
 
@@ -65,20 +65,22 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
     endLabels: false,
     loading: metrics.loading && !time.live,
   };
-  const line = (title: string, i: number, format: (v: number) => string, series?: LineSeries[]) => (
-    <LineChart {...chart} title={title} formatValue={format} legendPosition="head" series={series ?? [{ name: title, values: data!.values[i]!, colorIndex: slot }]} />
-  );
   const range = selection && { from: String(Math.floor(selection[0] / 1000)), to: String(Math.ceil(selection[1] / 1000)), live: [] as string[] };
   const series = metrics.data?.series;
-  const stat = (label: string, value: string, note: string, errorRatio: number | null = null) => (
-    <div className={`card stat ${isProblem(errorRatio) ? `is-${PROBLEM[health(errorRatio)]}` : ""}`}>
-      <span className="muted">{label}</span>
-      <strong className={PROBLEM[health(errorRatio)] ?? ""}>
-        {isProblem(errorRatio) && problemIcon(errorRatio!, 16)} {value}
-      </strong>
-      <span className="muted">{note}</span>
-    </div>
+  const several = rows.length > 1;
+  const panel = (title: string, value: string, note: string, format: (v: number) => string, lines: LineSeries[], errorRatio: number | null = null) => (
+    <section className={`card chart-card ${isProblem(errorRatio) ? `is-${PROBLEM[health(errorRatio)]}` : ""}`}>
+      <h2 className="muted">{title}</h2>
+      <p>
+        <strong className={PROBLEM[health(errorRatio)] ?? ""}>
+          {isProblem(errorRatio) && problemIcon(errorRatio!, 18)} {value}
+        </strong>
+        <span className="muted">{note}</span>
+      </p>
+      {data && <LineChart {...chart} aria-label={title} formatValue={format} legendPosition="head" series={lines} />}
+    </section>
   );
+  const errorColor = isProblem(only?.errorRatio ?? null) ? PROBLEM_SLOT[health(only!.errorRatio)]! : slot;
   return (
     <Page
       env
@@ -89,92 +91,96 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
         </>
       }
     >
-      <div className="stats">
-        {config.metrics && (
-          <>
-            {stat("Requests", rows.some((r) => r.rate !== null) ? rate(rows.reduce((n, r) => n + (r.rate ?? 0), 0)) : "–", rows.length > 1 ? "all environments" : "average")}
-            {stat("Error rate", only?.errorRatio == null ? "–" : percent(only.errorRatio), rows.length > 1 ? "choose an environment" : "of requests", only?.errorRatio)}
-            {stat(
-              "p95 latency",
-              only?.p95 == null ? "–" : seconds(only.p95),
-              rows.length > 1 ? "choose an environment" : series && last(series.p50) !== null ? `p50 ${seconds(last(series.p50)!)} now` : "",
-            )}
-          </>
+      <div className="card service-top">
+        {culprit && (
+          <span className={PROBLEM[health(culprit.errorRatio)]}>
+            {problemIcon(culprit.errorRatio)}{" "}
+            <b>
+              {percent(culprit.errorRatio)} of calls to <code>{culprit.name}</code> fail
+            </b>
+          </span>
         )}
-        <div className="card stat">
-          {culprit ? (
-            <span className={PROBLEM[health(culprit.errorRatio)]}>
-              {problemIcon(culprit.errorRatio)} <b>{percent(culprit.errorRatio)} of calls to <code>{culprit.name}</code> fail</b>
-            </span>
-          ) : (
-            <span className="muted">Look closer</span>
+        <div className="buttons">
+          {config.traces && (
+            <>
+              <LinkButton icon={icon(icons.Waypoints)} href={href(["traces"], { f })}>
+                Traces
+              </LinkButton>
+              <LinkButton icon={icon(icons.CircleX)} href={href(["traces"], { f: [f, "status=error"] })}>
+                Errors
+              </LinkButton>
+            </>
           )}
-          <div className="buttons">
-            {config.traces && (
-              <>
-                <LinkButton icon={icon(icons.Waypoints)} href={href(["traces"], { f })}>
-                  Traces
-                </LinkButton>
-                <LinkButton icon={icon(icons.CircleX)} href={href(["traces"], { f: [f, "status=error"] })}>
-                  Errors
-                </LinkButton>
-              </>
-            )}
-            {config.logs && (
-              <LinkButton icon={icon(icons.ScrollText)} href={href(["logs"], { f })}>
-                Logs
-              </LinkButton>
-            )}
-            {config.traces && (
-              <LinkButton icon={icon(icons.Network)} href={href(["map"])}>
-                Service map
-              </LinkButton>
-            )}
-          </div>
+          {config.logs && (
+            <LinkButton icon={icon(icons.ScrollText)} href={href(["logs"], { f })}>
+              Logs
+            </LinkButton>
+          )}
+          {config.traces && (
+            <LinkButton icon={icon(icons.Network)} href={href(["map"])}>
+              Service map
+            </LinkButton>
+          )}
         </div>
       </div>
       {metrics.error && <Notice tone="error">Metrics: {metrics.error}</Notice>}
-      {data && (
-        <Card
-          title="Requests, errors and latency"
-          end={
-            range && (
-              <div className="selbar" role="group" aria-label="Selected time">
-                <b>Selected {span(Number(range.from), Number(range.to))}</b>
-                <Button size="sm" variant="ghost" icon={icon(icons.Search, 12)} onClick={() => (zoomTo(selection[0] / 1000, selection[1] / 1000), setSelection(null))}>
-                  Zoom in
-                </Button>
-                {config.traces && (
-                  <a className="fs-btn fs-btn-ghost fs-btn-sm" href={href(["traces"], { f, ...range })}>
-                    {icon(icons.Waypoints, 12)} View traces
-                  </a>
-                )}
-                {config.logs && (
-                  <a className="fs-btn fs-btn-ghost fs-btn-sm" href={href(["logs"], { f, ...range })}>
-                    {icon(icons.ScrollText, 12)} View logs
-                  </a>
-                )}
-                <Button size="sm" variant="ghost" iconOnly icon={icon(icons.X, 12)} onClick={() => setSelection(null)}>
-                  Clear selection
-                </Button>
-              </div>
-            )
-          }
-        >
+      {config.metrics && (
+        <>
           <div className="charts">
-            {line("Requests", 0, rate)}
-            {line("Error rate", 1, percent)}
-            {line("Latency", 3, seconds, [
-              { name: "p50", values: data.values[2]!, colorIndex: GREY },
-              { name: "p95", values: data.values[3]!, colorIndex: slot },
-              { name: "p99", values: data.values[4]!, colorIndex: GREY, dashed: true },
-            ])}
+            {panel(
+              "Error rate",
+              only?.errorRatio == null ? "–" : percent(only.errorRatio),
+              several ? "choose an environment" : "of requests",
+              percent,
+              [{ name: "Error rate", values: data?.values[1] ?? [], colorIndex: errorColor, area: true }],
+              only?.errorRatio,
+            )}
+            {panel(
+              "p95 latency",
+              only?.p95 == null ? "–" : seconds(only.p95),
+              several ? "choose an environment" : series && last(series.p50) !== null ? `p50 ${seconds(last(series.p50)!)} now` : "",
+              seconds,
+              [
+                { name: "p50", values: data?.values[2] ?? [], colorIndex: GREY },
+                { name: "p95", values: data?.values[3] ?? [], colorIndex: slot },
+                { name: "p99", values: data?.values[4] ?? [], colorIndex: GREY, dashed: true },
+              ],
+            )}
+            {panel(
+              "Requests",
+              rows.some((r) => r.rate !== null) ? rate(rows.reduce((n, r) => n + (r.rate ?? 0), 0)) : "–",
+              several ? "all environments" : "average",
+              rate,
+              [{ name: "Requests", values: data?.values[0] ?? [], colorIndex: slot }],
+            )}
           </div>
-          <p className="muted hint">
-            Drag across a chart to select that time in all three.
-            {chart.markers.length > 0 && " The dotted line marks when a new version started."}
-          </p>
-        </Card>
+          {range ? (
+            <div className="selbar" role="group" aria-label="Selected time">
+              <b>Selected {span(Number(range.from), Number(range.to))}</b>
+              <Button size="sm" variant="ghost" icon={icon(icons.Search, 12)} onClick={() => (zoomTo(selection[0] / 1000, selection[1] / 1000), setSelection(null))}>
+                Zoom in
+              </Button>
+              {config.traces && (
+                <a className="fs-btn fs-btn-ghost fs-btn-sm" href={href(["traces"], { f, ...range })}>
+                  {icon(icons.Waypoints, 12)} View traces
+                </a>
+              )}
+              {config.logs && (
+                <a className="fs-btn fs-btn-ghost fs-btn-sm" href={href(["logs"], { f, ...range })}>
+                  {icon(icons.ScrollText, 12)} View logs
+                </a>
+              )}
+              <Button size="sm" variant="ghost" iconOnly icon={icon(icons.X, 12)} onClick={() => setSelection(null)}>
+                Clear selection
+              </Button>
+            </div>
+          ) : (
+            <p className="muted hint chart-hint">
+              Drag across a chart to select that time in all three.
+              {chart.markers.length > 0 && " The dotted line marks when a new version started."}
+            </p>
+          )}
+        </>
       )}
       {config.traces && (
         <Card title="Operations" note="from stored spans">

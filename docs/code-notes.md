@@ -35,6 +35,14 @@ carry.
   logs around an entry, the entry itself comes first in the second half.
 - An error started in the failed span that has no failed child. The spans above
   only passed it on.
+- The usual time of a span is the median of the same service, operation and span
+  kind in the hour before the trace. Failed spans are left out, and an operation
+  with fewer than 10 spans has no usual time.
+- VictoriaTraces doesn't store a span under its start time, so a linked span is
+  looked up by its ID. A linked log is looked up by its time.
+- When a whole call chain fails, the services in it have about the same error
+  rate. The Services page then explains the one furthest down the chain, among
+  those with at least 80% of the highest rate.
 - New traces can't be searched right away, so the trace page retries for about
   45 seconds.
 - Some services, such as scheduled jobs, only have internal spans. Their

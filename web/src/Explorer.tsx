@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { type Config, type Facet, type Histogram, type Log, type SpanRow, useApi } from "./api";
-import { Button, Checkbox, FilterChip, type FilterGroup, FilterList, icons, Input, Kbd, sameDay, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
+import { Button, Checkbox, FilterChip, type FilterGroup, FilterList, icons, Input, Kbd, type PanelWidth, sameDay, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
 import { fieldLabel, formatFilter, parseFilter, valueLabel } from "./fields";
 import { clock, count, dateTime, duration } from "./format";
 import { LogPanel } from "./LogPanel";
@@ -22,6 +22,17 @@ const searchQuery = (params: URLSearchParams, time: string) => {
 
 const rowKey = (r: Row) => `${r.time}~${r.spanId}`;
 
+const SELECTION = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)~(\w*)$/;
+const LONGEST_SPAN_S = 86_400;
+
+const lookupQuery = (signal: Signal, sel: string) => {
+  const [, time, spanId] = SELECTION.exec(sel) ?? [];
+  if (!time || (signal === "spans" && !spanId)) return null;
+  const second = Math.floor(Date.parse(time) / 1000);
+  const [q, seconds] = signal === "spans" ? [`span_id:="${spanId}"`, LONGEST_SPAN_S] : [`_time:${time}`, 2];
+  return new URLSearchParams({ q, start: String(second - 1), end: String(second + seconds) }).toString();
+};
+
 const COLLAPSED = "fjordscope.filters";
 
 export function Explorer({ signal, config }: { signal: Signal; config: Config }) {
@@ -33,7 +44,7 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
   const list = useApi<{ rows: Row[] }>(`${base}/list?${query}${slowest ? "&sort=duration" : ""}`);
   const histogram = useApi<Histogram>(`${base}/histogram?${query}`);
   const facets = useApi<{ facets: Facet[] }>(`${base}/facets?${query}`);
-  const [width, setWidth] = useState(460);
+  const [width, setWidth] = useState<PanelWidth>(signal === "spans" ? "66.67%" : 460);
   const [folded, setFolded] = useState<boolean | null>(null);
   const saved = localStorage.getItem(COLLAPSED) === "1";
   const search = useRef<HTMLInputElement>(null);
@@ -43,7 +54,11 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
   const sel = params.get("sel");
   const found = sel ? rows.findIndex((r) => rowKey(r) === sel) : -1;
   const [kept, setKept] = useState<Row | null>(null);
-  const selected = found >= 0 ? rows[found]! : kept && sel === rowKey(kept) ? kept : null;
+  const listed = found >= 0 ? rows[found]! : kept && sel === rowKey(kept) ? kept : null;
+  const unlisted = sel && list.data && !listed ? lookupQuery(signal, sel) : null;
+  const lookup = useApi<{ rows: Row[] }>(unlisted && `${base}/list?${unlisted}`);
+  const selected = listed ?? lookup.data?.rows.find((r) => rowKey(r) === sel) ?? null;
+  const lost = sel && list.data && !selected && (!unlisted || (!lookup.loading && (lookup.data || lookup.error)));
   const select = (r: Row | null) => {
     setKept(r);
     setParams({ sel: r && rowKey(r) }, true);
@@ -75,6 +90,11 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
       <div className="explorer">
         <SearchBar ref={search} signal={signal} facets={facets.data?.facets ?? []} onAdd={addFilter} />
         {list.error && <Notice tone="error">{list.error}</Notice>}
+        {lost && (
+          <Notice tone="info">
+            {lookup.error ? `Could not load the selected ${signal === "logs" ? "log" : "span"}: ${lookup.error}` : `The selected ${signal === "logs" ? "log" : "span"} is no longer stored.`}
+          </Notice>
+        )}
         <div className="explorer-body">
           {facets.data && (
             <FilterList
@@ -115,7 +135,7 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
                   </Checkbox>
                 )}
               </div>
-              <div className="list-scroll" style={selected ? { marginRight: `min(${width}px, 70%)` } : undefined} aria-busy={list.loading && !time.live}>
+              <div className="list-scroll" style={selected ? { marginRight: `min(${typeof width === "number" ? `${width}px` : width}, 70%)` } : undefined} aria-busy={list.loading && !time.live}>
                 {rows.length > 0 && <Rows signal={signal} rows={rows} selected={found} onSelect={select} slowest={slowest} showService={!one} showEnvironment={!time.env} />}
                 {list.data && !rows.length && (
                   <p className="empty center">

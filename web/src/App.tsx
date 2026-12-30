@@ -30,7 +30,7 @@ function CurrentPage({ config }: { config: Config }) {
   const { path } = useRoute();
   const [page = "services", arg] = path;
   if (page === "services" && arg) return <ServicePage key={arg} name={arg} config={config} />;
-  if (page === "services") return <ServiceList />;
+  if (page === "services") return <ServiceList config={config} />;
   if (page === "map" && config.traces) return <ServiceMap />;
   if (page === "metrics" && config.metrics) return <MetricsExplorer config={config} />;
   if (page === "traces" && config.traces) return <Explorer key="spans" signal="spans" config={config} />;

@@ -1,5 +1,5 @@
 import { type Config, type Log, useApi } from "./api";
-import { AttributeList, Button, ENV_NOT_SET, icons, SidePanel, Tab, TabList, TabPanel, Tabs } from "./ds";
+import { AttributeList, Button, ENV_NOT_SET, icons, type PanelWidth, SidePanel, Tab, TabList, TabPanel, Tabs } from "./ds";
 import { clock, dateTime, duration } from "./format";
 import { href, setParams } from "./route";
 import { Exception } from "./Span";
@@ -8,7 +8,7 @@ import { useTrace } from "./TracePage";
 import { CopyButton, Dot, icon, LevelBadge, LinkButton, Notice } from "./ui";
 
 export type PanelProps = {
-  width: number;
+  width: PanelWidth;
   onWidth: (w: number) => void;
   onClose: () => void;
   onStep: (d: 1 | -1) => void;

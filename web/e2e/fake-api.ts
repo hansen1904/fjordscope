@@ -1,5 +1,5 @@
 import { test as base, expect, type Page } from "@playwright/test";
-import type { Config, Dependency, Edge, Facet, Histogram, Log, Metric, Metrics, Names, Resource, Series, Service, Span, SpanRow, Status, Trace, TraceResponse } from "../src/api";
+import type { Config, Dependency, Edge, Facet, Histogram, Log, Metric, Metrics, Names, Resource, Series, Service, Span, SpanRow, Status, Trace, TraceResponse, Usual } from "../src/api";
 
 export const NOW = Date.parse("2026-03-10T12:00:00Z");
 export const FAILED = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -114,7 +114,7 @@ const line = (q: URLSearchParams, v: (i: number) => number) => {
   return Array.from({ length: 31 }, (_, i) => ({ t: end - (30 - i) * step, v: v(i) }));
 };
 
-function services(q: URLSearchParams): Service[] {
+export function services(q: URLSearchParams): Service[] {
   const row = (name: string, environment: string, errorRatio: number): Service => ({
     name, environment, errorRatio, rate: 2.5, p95: 0.2, rateTrend: [2, 3, 2.5], errorTrend: [0, errorRatio, errorRatio], p95Trend: [0.1, 0.2, 0.2], signals: ["metrics", "logs", "traces"],
     instrumented: true, namespace: "",
@@ -143,6 +143,10 @@ function answer(path: string, q: URLSearchParams): { status?: number; json: unkn
   }
   const id = /^traces\/(\w+)$/.exec(path)?.[1];
   if (id) return typed<TraceResponse>({ trace: trace(id, START), logs: LOGS.filter((l) => l.level === "error").slice(0, 2).map((l) => ({ ...l, time: iso(START + 500) })), warnings: [] });
+  if (/^traces\/\w+\/usual$/.test(path)) {
+    const usual = (service: string, name: string, kind: string, ms: number): Usual => ({ service, name, kind, p50Us: ms * 1000 });
+    return typed<{ usual: Usual[] }>({ usual: [usual("storefront", "POST /orders", "server", 200), usual("inventory", "SELECT stock", "client", 28), usual("payment", "POST api.cardpay.example/v1/authorizations", "client", 50)] });
+  }
   const page = /^services\/(\w+)\/(\w+)$/.exec(path);
   if (page?.[2] === "metrics") {
     const series = { rate: line(q, () => 2.5), errorRatio: line(q, (i) => (i > 12 && i < 18 ? 0.3 : 0)), p50: line(q, () => 0.05), p95: line(q, () => 0.2), p99: line(q, () => 0.4) };

@@ -86,3 +86,57 @@ test("spans can be sorted by duration, limited to roots and opened", async ({ pa
   await page.getByRole("link", { name: /Open full trace/ }).click();
   await expect(page.locator(".trace-summary")).toContainText("POST /orders");
 });
+
+test("a picked span shows its whole trace, with every span", async ({ page }) => {
+  await page.goto("/#/traces?range=30m&env=prod");
+  await page.locator(rows, { hasText: "SELECT stock" }).first().click();
+  const trace = page.getByRole("region", { name: "Whole trace" });
+  await expect(trace).toContainText("9 spans · 4 services · 1.00 s");
+  await expect(trace.getByRole("treeitem")).toHaveCount(10);
+  await expect(trace.getByRole("treeitem", { selected: true })).toContainText("SELECT stock");
+  await trace.getByRole("treeitem").filter({ hasText: "cardpay" }).click();
+  await expect(page.locator(".fs-panel")).toContainText("Error started here: request timed out");
+  await expect(trace.getByRole("treeitem")).toHaveCount(10);
+});
+
+test("a trace can be read without leaving the Traces page", async ({ page }) => {
+  await page.goto("/#/traces?range=30m&env=prod");
+  await page.locator(rows, { hasText: "SELECT stock" }).first().click();
+  const trace = page.getByRole("region", { name: "Whole trace" });
+  await expect(trace.getByRole("treeitem", { name: /cardpay/ })).toContainText("13× slower");
+  await trace.getByText("Show time per service").click();
+  await expect(trace.getByRole("columnheader", { name: "Self time" })).toBeVisible();
+  await trace.getByPlaceholder("Find span").fill("cardpay");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".fs-panel")).toContainText("Error started here: request timed out");
+  await page.keyboard.press("Escape");
+  await expect(trace.getByPlaceholder("Find span")).toHaveValue("");
+  await trace.getByRole("radio", { name: "Flame graph" }).click();
+  await expect(trace.locator(".flame-bar")).not.toHaveCount(0);
+  expect(await trace.locator(".flame").evaluate((f) => f.scrollWidth - f.clientWidth)).toBe(0);
+  await expect(page).toHaveURL(/#\/traces\?/);
+});
+
+test("a picked trace fills two thirds of the results, and can be resized", async ({ page }) => {
+  await page.setViewportSize({ width: 1910, height: 1062 });
+  await page.goto("/#/traces?range=30m&env=prod");
+  await page.locator(rows).first().click();
+  const share = async () => (await page.locator(".fs-panel").boundingBox())!.width / (await page.locator(".list").boundingBox())!.width;
+  await expect.poll(share).toBeCloseTo(2 / 3, 2);
+  await page.setViewportSize({ width: 1500, height: 900 });
+  await expect.poll(share).toBeCloseTo(2 / 3, 2);
+  const before = await share();
+  await page.getByRole("separator", { name: "Resize details panel" }).focus();
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+  await expect.poll(share).toBeLessThan(before - 0.05);
+});
+
+test("a link to a span or log that is no longer in the list still opens it", async ({ page }) => {
+  await page.goto("/#/traces?range=5m&env=staging&sel=2026-03-10T11%3A59%3A00.310Z~s5");
+  await expect(page.locator(".fs-panel")).toContainText("POST api.cardpay.example/v1/authorizations");
+  await page.goto("/#/logs?range=5m&env=prod&sel=2026-03-10T11%3A40%3A10.000Z~s5");
+  await expect(page.locator(".fs-panel")).toContainText("message 59");
+  await page.goto("/#/traces?range=5m&sel=2026-01-01T00%3A00%3A00Z~gone");
+  await expect(page.getByText("The selected span is no longer stored.")).toBeVisible();
+  await expect(page.locator(".fs-panel")).toHaveCount(0);
+});

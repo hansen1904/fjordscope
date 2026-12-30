@@ -119,6 +119,7 @@ export function Notice({ tone = "warn", children, end }: { tone?: "error" | "war
 }
 
 export const PROBLEM: Partial<Record<Health, string>> = { critical: "bad", warning: "warned" };
+export const PROBLEM_SLOT: Partial<Record<Health, number>> = { critical: 7, warning: 3 };
 export const problemIcon = (errorRatio: number, size?: number) => icon(health(errorRatio) === "critical" ? icons.CircleX : icons.TriangleAlert, size);
 
 export const ErrorRate = ({ value }: { value: number | null }) =>
