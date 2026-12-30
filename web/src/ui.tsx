@@ -8,7 +8,6 @@ import { span, TimeControls, useTime } from "./time";
 
 export const icon = (Icon: (typeof icons)[keyof typeof icons], size = 14) => <Icon size={size} strokeWidth={1.75} aria-hidden="true" />;
 
-/** The bar on top of every page, and the page below it. */
 export function Page({ title, actions, env, children, fill }: { title: ReactNode; actions?: ReactNode; env?: boolean; children: ReactNode; fill?: boolean }) {
   return (
     <>
@@ -33,7 +32,6 @@ function EnvironmentMenu() {
   const { env } = useTime();
   const { names } = useNames();
   const found = names?.environments ?? [];
-  // Keep the choice visible when it has no data in this time range.
   const all = env && env !== ENV_NOT_SET && !found.includes(env) ? [...found, env].sort() : found;
   return (
     <EnvironmentSelect
@@ -66,7 +64,6 @@ export function CopyButton({ text, label, done = "Copied", ...rest }: { text: ()
   );
 }
 
-/** Copies a link that shows the same time range later on. */
 function ShareButton() {
   const { start, end } = useTime();
   const link = () => {
@@ -96,7 +93,6 @@ export function Dot({ service }: { service: string }) {
   return <i className="dot" style={{ background: slotColor(slot(service)) }} aria-hidden="true" />;
 }
 
-/** A service's name. The dot gives its colour in charts, so leave it out where there are none. */
 export const ServiceName = ({ name, link, dot = true }: { name: string; link?: boolean; dot?: boolean }) => (
   <span className="svc">
     {dot && <Dot service={name} />}
@@ -122,7 +118,6 @@ export function Notice({ tone = "warn", children, end }: { tone?: "error" | "war
   );
 }
 
-/** The class that colours a problem by how bad it is. */
 export const PROBLEM: Partial<Record<Health, string>> = { critical: "bad", warning: "warned" };
 export const PROBLEM_SLOT: Partial<Record<Health, number>> = { critical: 7, warning: 3 };
 export const problemIcon = (errorRatio: number, size?: number) => icon(health(errorRatio) === "critical" ? icons.CircleX : icons.TriangleAlert, size);
@@ -143,10 +138,6 @@ export const Card = ({ title, note, end, children, className = "" }: { title?: R
   </section>
 );
 
-/**
- * J and K (or the arrows) step through a list, and Esc closes what is open.
- * Keys typed into a field or an open menu are left alone.
- */
 export function useKeys(keys: { step?: (d: 1 | -1) => void; close?: () => void; search?: () => void }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {

@@ -1,9 +1,3 @@
-// Command demo generates traffic for a small fictional shop.
-//
-// The services deliberately log in different ways, to exercise field mapping:
-//   - storefront, checkout: OpenTelemetry logs (service.name, trace_id)
-//   - payment:              JSON lines with other names (app, traceId, level, message)
-//   - inventory:            JSON lines without any trace ID
 package main
 
 import (
@@ -42,7 +36,6 @@ type service struct {
 	log      func(ctx context.Context, at time.Time, level, msg string, extra ...string)
 }
 
-// shop is one complete installation, in one environment.
 type shop struct {
 	env                                       string
 	storefront, checkout, inventory, notifier *service
@@ -51,8 +44,6 @@ type shop struct {
 	stock                                     *stock
 }
 
-// releaseAfter is when payment 2.14.1 replaces 2.14.0, so that there is a
-// release to see in the charts.
 const releaseAfter = 10 * time.Minute
 
 func main() {
@@ -142,11 +133,8 @@ const (
 	at java.base/java.lang.Thread.run(Thread.java:1583)`
 )
 
-// order simulates one request. It sleeps through the work so that span, log
-// and metric timestamps are all real.
 func (s *shop) order() {
 	id := 1000 + rand.IntN(9000)
-	// For one minute in every five the payment provider is slow and sometimes fails.
 	incident := s.env == "prod" && time.Now().Minute()%5 == 0
 	fail := rand.Float64() < 0.005 || incident && rand.Float64() < 0.35
 	storefront, checkout, inventory, payment := s.storefront, s.checkout, s.inventory, s.payment()
@@ -192,8 +180,6 @@ func (s *shop) order() {
 	})
 }
 
-// authorize calls the card provider, which is outside the shop and sends no
-// telemetry of its own.
 func (s *shop) authorize(ctx context.Context, payment *service, incident, fail bool) bool {
 	ctx, span := payment.tracer.Start(ctx, "POST "+provider+"/v1/authorizations", trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(
 		attribute.String("http.request.method", "POST"),
@@ -226,7 +212,6 @@ func (s *shop) authorize(ctx context.Context, payment *service, incident, fail b
 	return false
 }
 
-// stock is a warehouse that is refilled when an item runs low.
 type stock struct {
 	mu    sync.Mutex
 	items map[string]int64
@@ -250,7 +235,7 @@ func (s *stock) take() int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := 1 + rand.Int64N(4)
-	for item := range s.items { // map order is random, so this picks any item
+	for item := range s.items {
 		s.items[item] -= n
 		if s.items[item] < 20 {
 			s.items[item] += 400
@@ -264,14 +249,11 @@ func work(ms float64) {
 	time.Sleep(time.Duration(ms * (0.6 + rand.ExpFloat64()*0.5) * float64(time.Millisecond)))
 }
 
-// call makes a request to another service, with a client span around it as
-// OpenTelemetry HTTP instrumentation does.
 func (s *service) call(ctx context.Context, to *service, route string, fn func(context.Context) bool) bool {
 	ctx, span := s.tracer.Start(ctx, "POST", trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(
 		attribute.String("http.request.method", "POST"),
 		attribute.String("server.address", to.name),
 	))
-	// Now and then a span is lost, which leaves its children without a parent.
 	if to.name != "inventory" || rand.Float64() > 0.02 {
 		defer span.End()
 	}
@@ -304,7 +286,6 @@ func (s *service) handle(ctx context.Context, route string, fn func(context.Cont
 	return ok
 }
 
-// query is a call to a database.
 func (s *service) query(ctx context.Context, system, name string, ms float64) {
 	_, span := s.tracer.Start(ctx, name, trace.WithSpanKind(trace.SpanKindClient), trace.WithAttributes(
 		attribute.String("db.system.name", system),
@@ -314,8 +295,6 @@ func (s *service) query(ctx context.Context, system, name string, ms float64) {
 	work(ms)
 }
 
-// publish sends a message about a failed payment. The receiver works on its
-// own time, so it starts a new trace that links back to the sender.
 func (s *service) publish(ctx context.Context, to *service) {
 	attrs := trace.WithAttributes(
 		attribute.String("messaging.system", "kafka"),

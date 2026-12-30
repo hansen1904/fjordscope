@@ -10,7 +10,6 @@ const read = (): Theme => {
   return v === "light" || v === "dark" ? v : "system";
 };
 
-/** The design tokens switch on data-theme, so the system setting is written there too. */
 export function applyTheme() {
   const t = read();
   document.documentElement.dataset.theme = t === "system" ? (dark.matches ? "dark" : "light") : t;

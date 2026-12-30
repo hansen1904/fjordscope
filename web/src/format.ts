@@ -8,7 +8,6 @@ export function duration(us: number): string {
   return `${(ms / 1000).toFixed(2)} s`;
 }
 export const seconds = (s: number) => duration(s * 1e6);
-/** Never rounds a real problem down to 0%. */
 export const percent = (v: number) => (v > 0 && v < 0.001 ? "<0.1%" : `${Number((v * 100).toFixed(1))}%`);
 export const rate = (v: number) => (v > 0 && v < 0.1 ? "<0.1/s" : `${v === 0 ? 0 : v < 10 ? v.toFixed(1) : Math.round(v)}/s`);
 
@@ -43,11 +42,9 @@ export function bytes(v: number): string {
   return `${number(v)} ${units[i]}`;
 }
 
-/** From these shares of failed requests, a number is shown as a warning, or as critical. */
 export const WARNING = 0.05;
 export const CRITICAL = 0.1;
 
-/** How a service is doing, worst first. Unknown means that it sends no request metrics. */
 export const HEALTH = ["critical", "warning", "ok", "unknown"] as const;
 export type Health = (typeof HEALTH)[number];
 export const health = (errorRatio: number | null): Health =>

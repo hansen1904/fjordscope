@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 
 export type Config = { metrics: boolean; logs: boolean; traces: boolean; environmentLabels: string[] };
-/** Every service, and those that send more than logs, which get a colour each. */
 export type Names = { services: string[]; instrumented: string[]; environments: string[]; notSet: boolean; warnings: string[] };
 export type Status = Record<"metrics" | "logs" | "traces", "connected" | "failed" | "off">;
 export type Service = {
@@ -14,9 +13,7 @@ export type Service = {
   errorTrend: (number | null)[] | null;
   p95Trend: (number | null)[] | null;
   signals: string[];
-  /** Sends traces, request metrics or logs from an OpenTelemetry SDK. */
   instrumented: boolean;
-  /** Where its logs come from, such as a Kubernetes namespace. */
   namespace: string;
 };
 export type Point = { t: number; v: number };
@@ -45,7 +42,6 @@ export type Log = {
   environment: string;
   version: string;
   fields: Record<string, string>;
-  /** Names of the fields that say what wrote the entry. */
   resource: string[];
   approximate: boolean;
 };
@@ -71,7 +67,6 @@ export type Span = {
   offsetUs: number;
   durationUs: number;
   error: boolean;
-  /** The error started in this span; the spans above it passed it on. */
   errorStart: boolean;
   kind: string;
   status: string;
@@ -104,7 +99,6 @@ export type Edge = { parent: string; child: string; callCount: number };
 
 type State<T> = { data?: T; error?: string; status?: number; loading: boolean };
 
-/** Fetches JSON. While a new URL loads, the previous data stays in place. */
 export function useApi<T>(url: string | null): State<T> {
   const [state, setState] = useState<State<T>>({ loading: url !== null });
   useEffect(() => {

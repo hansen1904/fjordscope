@@ -14,42 +14,33 @@ import (
 	"time"
 )
 
-// The explorer offers the same search, histogram and facets for logs and
-// spans. Both databases speak LogsQL, so only the field names differ.
-
 const (
 	listLimit       = 200
 	facetValueLimit = 10
 )
 
-// Virtual field names. Each maps to one or more stored fields.
 const (
 	fieldService = "service"
-	fieldLevel   = "level"  // logs
-	fieldTrace   = "trace"  // logs, the trace ID
-	fieldStatus  = "status" // spans
+	fieldLevel   = "level"
+	fieldTrace   = "trace"
+	fieldStatus  = "status"
 
-	fieldDuration = "duration" // spans, in the ranges of durationRanges
+	fieldDuration = "duration"
 )
 
 const spanService = "resource_attr:service.name"
 
 type signal struct {
-	name    string
-	backend string
-	// base limits the query to real entries.
-	base string
-	// groupBy are the stored fields that colour the histogram.
-	groupBy []string
-	// group turns the values of groupBy into a virtual value.
-	group func(map[string]string) string
-	// groupField is the virtual name of that value.
+	name        string
+	backend     string
+	base        string
+	groupBy     []string
+	group       func(map[string]string) string
 	groupField  string
 	services    []string
 	environment []string
 }
 
-// allEnvironments and noEnvironment are the special values of the env argument.
 const (
 	allEnvironments = ""
 	noEnvironment   = "__not_set__"
@@ -62,7 +53,6 @@ func environmentFilter(names []string, env string) string {
 	return anyField(names, env)
 }
 
-// resourceFields returns the names that resource attributes have on spans.
 func resourceFields(names []string) []string {
 	out := make([]string, len(names))
 	for i, n := range names {
@@ -82,7 +72,6 @@ func (s *Server) logSignal() signal {
 
 func (s *Server) spanSignal() signal {
 	return signal{
-		// VictoriaTraces also stores index entries, which have no name.
 		name: "spans", backend: s.cfg.Backends.Traces, base: "name:*",
 		groupBy: []string{"status_code"}, groupField: fieldStatus,
 		group:    func(f map[string]string) string { return spanStatus(f["status_code"]) },
@@ -113,7 +102,6 @@ func spanStatus(code string) string {
 	return "ok"
 }
 
-// filter is one f=field=value argument. A leading "-" on the field excludes.
 type filter struct {
 	field, value string
 	exclude      bool
@@ -124,7 +112,7 @@ type search struct {
 	env     string
 	query   string
 	filters []filter
-	extra   []string // ready-made LogsQL filters
+	extra   []string
 }
 
 var plainText = regexp.MustCompile(`^[\p{L}\p{N}\s/._-]+$`)
@@ -140,7 +128,6 @@ func parseSearch(r *http.Request, sig signal) (search, error) {
 	case out.query == "":
 		out.query = "*"
 	case sig.name == "spans" && plainText.MatchString(out.query) && out.query != "*":
-		// Spans have no message, so plain text searches the operation name.
 		out.query = `name:~` + strconv.Quote("(?i)"+regexp.QuoteMeta(out.query))
 	}
 	for _, f := range args["f"] {
@@ -160,8 +147,6 @@ func parseSearch(r *http.Request, sig signal) (search, error) {
 	return out, nil
 }
 
-// form builds the backend arguments. Filters on the field named skip are left
-// out, so that a facet can show the values that are not selected.
 func (s *Server) form(sig signal, q search, skip string) url.Values {
 	filters := append([]string{sig.base}, q.extra...)
 	if q.env != allEnvironments {
@@ -201,10 +186,9 @@ var levelPatterns = map[string]string{
 	"trace": "(?i)^trace",
 }
 
-// durationRanges are the values of the duration facet, slowest first.
 var durationRanges = []struct {
 	value    string
-	from, to time.Duration // to is exclusive, and 0 for no limit
+	from, to time.Duration
 }{
 	{"2s-", 2 * time.Second, 0},
 	{"1s-2s", time.Second, 2 * time.Second},
@@ -261,7 +245,6 @@ func (s *Server) fieldFilter(sig signal, field, value string) string {
 	return strconv.Quote(field) + ":=" + strconv.Quote(value)
 }
 
-// SpanRow is a span in the explorer list.
 type SpanRow struct {
 	Time       string            `json:"time"`
 	TraceID    string            `json:"traceId"`
@@ -319,7 +302,6 @@ func (s *Server) toSpanRow(f map[string]string) SpanRow {
 	ns, _ := strconv.ParseInt(f["duration"], 10, 64)
 	start := f["_time"]
 	if n, err := strconv.ParseInt(f["start_time_unix_nano"], 10, 64); err == nil {
-		// A fixed width keeps the strings sortable.
 		start = time.Unix(0, n).UTC().Format("2006-01-02T15:04:05.000000000Z07:00")
 	}
 	row := SpanRow{
@@ -346,7 +328,6 @@ type hit struct {
 	Total      int64             `json:"total"`
 }
 
-// hits counts entries per step, grouped by fields.
 func (s *Server) hits(r *http.Request, sig signal, form url.Values, step time.Duration, fields []string) ([]hit, error) {
 	form.Set("step", strconv.Itoa(int(step.Seconds()))+"s")
 	form["field"] = fields
@@ -365,7 +346,6 @@ func (s *Server) hits(r *http.Request, sig signal, form url.Values, step time.Du
 
 var niceSteps = []int{1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400}
 
-// niceStep picks a round bucket size that gives at most 60 buckets.
 func niceStep(d time.Duration) time.Duration {
 	for _, s := range niceSteps {
 		if d.Seconds()/float64(s) <= 60 {
@@ -444,8 +424,6 @@ func (s *Server) exploreFacets(r *http.Request) (any, error) {
 	}
 	var others []Facet
 	var wg sync.WaitGroup
-	// The backend rounds start down to a whole step, so one large bucket would
-	// count entries from before the range. Sum the histogram's buckets instead.
 	step := niceStep(q.tr.end.Sub(q.tr.start))
 	virtual := func(i int, field string, stored []string, group func(map[string]string) string) {
 		wg.Go(func() {
@@ -507,8 +485,6 @@ func toFacet(field string, counts map[string]int64) Facet {
 	return f
 }
 
-// storedFacets lists common values of ordinary fields, leaving out fields that
-// are already covered by a virtual one and fields that are never useful.
 func (s *Server) storedFacets(r *http.Request, sig signal, q search) ([]Facet, error) {
 	type response struct {
 		Facets []struct {

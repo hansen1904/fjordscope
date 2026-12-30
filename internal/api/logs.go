@@ -17,27 +17,20 @@ import (
 
 const logLimit = 200
 
-// Log is a log entry with its mapped fields pulled out.
 type Log struct {
-	Time    time.Time `json:"time"`
-	Message string    `json:"message"`
-	Service string    `json:"service"`
-	Level   string    `json:"level"`
-	// Environment and Version are empty when the entry does not say.
+	Time        time.Time         `json:"time"`
+	Message     string            `json:"message"`
+	Service     string            `json:"service"`
+	Level       string            `json:"level"`
 	Environment string            `json:"environment"`
 	Version     string            `json:"version"`
 	TraceID     string            `json:"traceId"`
 	SpanID      string            `json:"spanId"`
 	Fields      map[string]string `json:"fields"`
-	// Resource names the fields that say what wrote the entry, rather than what
-	// happened. VictoriaLogs uses them to group entries into streams.
-	Resource []string `json:"resource"`
-	// Approximate is set when the entry has no trace ID and was matched on
-	// service and time instead.
-	Approximate bool `json:"approximate"`
+	Resource    []string          `json:"resource"`
+	Approximate bool              `json:"approximate"`
 }
 
-// anyField matches entries where at least one of the names equals value.
 func anyField(names []string, value string) string {
 	parts := make([]string, len(names))
 	for i, n := range names {
@@ -46,7 +39,6 @@ func anyField(names []string, value string) string {
 	return "(" + strings.Join(parts, " or ") + ")"
 }
 
-// noField matches entries where none of the names are present.
 func noField(names []string) string {
 	parts := make([]string, len(names))
 	for i, n := range names {
@@ -68,7 +60,6 @@ func (s *Server) searchLogs(ctx context.Context, query, filter string, start, en
 	return logs, err
 }
 
-// streamLabel finds the names in a stream like {service.name="web",env="prod"}.
 var streamLabel = regexp.MustCompile(`[{,]([^{},="]+)="`)
 
 func (s *Server) toLog(f map[string]string) Log {
@@ -97,7 +88,6 @@ func (s *Server) toLog(f map[string]string) Log {
 	return l
 }
 
-// level reads the level of an entry, and falls back to its severity number.
 func (s *Server) level(f map[string]string) string {
 	if l := normalizeLevel(firstField(f, s.cfg.Fields.Level)); l != "" {
 		return l
@@ -109,8 +99,6 @@ func (s *Server) level(f map[string]string) string {
 	return severityLevels[(n-1)/4]
 }
 
-// severityLevels are the levels of OpenTelemetry's severity numbers, which
-// come in groups of four.
 var severityLevels = []string{"trace", "debug", "info", "warn", "error", "fatal"}
 
 func normalizeLevel(l string) string {
@@ -132,11 +120,8 @@ func normalizeLevel(l string) string {
 	return l
 }
 
-// traceLogs returns the entries carrying the trace ID. For services in the
-// trace without any such entry, it falls back to entries that have no trace ID
-// at all and were written while that service was working on the trace.
 func (s *Server) traceLogs(ctx context.Context, t Trace) ([]Log, error) {
-	const margin = time.Minute // clocks differ and logs may be written late
+	const margin = time.Minute
 	end := t.Start.Add(time.Duration(t.DurationUs) * time.Microsecond)
 	logs, err := s.searchLogs(ctx, "*", anyField(s.cfg.Fields.TraceID, t.ID), t.Start.Add(-margin), end.Add(margin))
 	if err != nil {
@@ -152,8 +137,6 @@ func (s *Server) traceLogs(ctx context.Context, t Trace) ([]Log, error) {
 		}
 		filter := anyField(s.cfg.Fields.Service, service) + " " + noField(s.cfg.Fields.TraceID)
 		if t.Environment != "" {
-			// The same service may run elsewhere. Entries that do not say where
-			// they come from are still worth showing.
 			filter += " (" + anyField(s.cfg.Fields.Environment, t.Environment) + " or " + noField(s.cfg.Fields.Environment) + ")"
 		}
 		near, err := s.searchLogs(ctx, "*", filter, w.start, w.end)
@@ -178,11 +161,8 @@ func sortLogs(logs []Log, newestFirst bool) {
 	})
 }
 
-// contextEntries is how many entries to show on each side of a log.
 const contextEntries = 20
 
-// getLogContext returns the entries written just before and after a moment,
-// limited to the ones that match every f=field=value argument.
 func (s *Server) getLogContext(r *http.Request) (any, error) {
 	if s.cfg.Backends.Logs == "" {
 		return nil, notConfigured("logs")
@@ -206,8 +186,6 @@ func (s *Server) getLogContext(r *http.Request) (any, error) {
 	if env := r.URL.Query().Get("env"); env != allEnvironments {
 		filters = append(filters, environmentFilter(sig.environment, env))
 	}
-	// The end of a range is exclusive and the start is inclusive, so the entry
-	// itself comes first in the second half.
 	before, err := s.searchLogs(r.Context(), "* | sort by (_time desc) limit "+strconv.Itoa(contextEntries), strings.Join(filters, " "), at.Add(-time.Hour), at.Add(-1))
 	if err != nil {
 		return nil, err
@@ -221,7 +199,6 @@ func (s *Server) getLogContext(r *http.Request) (any, error) {
 	return map[string]any{"logs": logs}, nil
 }
 
-// eachLine decodes newline-delimited JSON objects with string values.
 func eachLine(body []byte, fn func(map[string]string)) error {
 	sc := bufio.NewScanner(bytes.NewReader(body))
 	sc.Buffer(nil, maxResponseSize)

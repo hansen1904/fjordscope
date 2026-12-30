@@ -1,10 +1,6 @@
 import { test as base, expect, type Page } from "@playwright/test";
 import type { Config, Dependency, Edge, Facet, Histogram, Log, Metric, Metrics, Names, Resource, Series, Service, Span, SpanRow, Status, Trace, TraceResponse, Usual } from "../src/api";
 
-// A fake API with fixed data. It is typed with the types of the UI, so the two
-// can't drift apart unnoticed. The Go tests cover what the real API returns.
-
-/** The time in every test. */
 export const NOW = Date.parse("2026-03-10T12:00:00Z");
 export const FAILED = "4bf92f3577b34da6a3ce929d0e0e4736";
 export const INCOMPLETE = "00f067aa0ba902b7a3ce929d0e0e4736";
@@ -49,13 +45,11 @@ function trace(id: string, start: number): Trace {
   return { id, service: "storefront", name: spans[0]!.name, start: iso(start), durationUs: 1e6, spanCount: spans.length, errorCount: spans.filter((s) => s.error).length, environment: "prod", spans };
 }
 
-/** One entry every 20 seconds for half an hour, newest first. */
 const LOGS: Log[] = Array.from({ length: 90 }, (_, i) => {
   const service = SERVICES[i % 5]!;
   const environment = i % 6 === 5 ? "staging" : "prod";
   const fatal = i === 23;
   const level = fatal ? "fatal" : i % 9 === 4 ? "error" : i % 9 === 5 ? "warn" : "info";
-  // Payment logs don't say which pod they come from.
   const pod: Record<string, string> = service === "payment" ? {} : { "k8s.pod.name": `${service}-1` };
   const traceId = service === "payment" && level !== "error" ? "" : FAILED;
   return {
@@ -76,7 +70,6 @@ type Row = Log | SpanRow;
 const fieldOf = (r: Row, field: string) =>
   field === "service" ? r.service : field === "level" && "level" in r ? r.level : field === "status" && "error" in r ? (r.error ? "error" : "ok") : field === "name" && "name" in r ? r.name : (r.fields[field] ?? "");
 
-/** Filters like the real API: any value of one field, and all of the fields. */
 function search(rows: Row[], q: URLSearchParams, skip = ""): Row[] {
   const want = new Map<string, string[]>();
   const not: [string, string][] = [];
@@ -189,7 +182,6 @@ function answer(path: string, q: URLSearchParams): { status?: number; json: unkn
   return { status: 404, json: { error: `the fake API has no ${path}` } };
 }
 
-/** Like the normal test, with the fake API and a fixed time. Fails on errors in the page. */
 export const test = base.extend({
   page: async ({ page }, use) => {
     const errors: string[] = [];
@@ -204,10 +196,8 @@ export const test = base.extend({
   },
 });
 
-/** A parameter in the address, which is what a shared link carries. */
 export const param = (page: Page, name: string) => new URLSearchParams(page.url().split("?")[1]).getAll(name).join(" ");
 
-/** Drags across part of a chart, given as shares of its width. */
 export async function drag(page: Page, selector: string, from: number, to: number) {
   const box = (await page.locator(selector).first().boundingBox())!;
   const y = box.y + Math.min(60, box.height / 2);

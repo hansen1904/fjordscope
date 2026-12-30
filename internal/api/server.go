@@ -1,4 +1,3 @@
-// Package api serves the JSON API used by the Fjordscope UI.
 package api
 
 import (
@@ -75,7 +74,6 @@ func (s *Server) getConfig(*http.Request) (any, error) {
 	}, nil
 }
 
-// getStatus tries every backend, for the page that helps with the first setup.
 func (s *Server) getStatus(r *http.Request) (any, error) {
 	b := s.cfg.Backends
 	checks := []struct {
@@ -111,7 +109,6 @@ func (s *Server) getStatus(r *http.Request) (any, error) {
 	return out, nil
 }
 
-// apiError is an error whose message is safe and useful to show in the UI.
 type apiError struct {
 	status  int
 	message string
@@ -119,7 +116,6 @@ type apiError struct {
 
 func (e *apiError) Error() string { return e.message }
 
-// statusError is an unexpected backend response. Its message is only logged.
 type statusError struct {
 	status  int
 	message string
@@ -157,7 +153,6 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 type timeRange struct{ start, end time.Time }
 
-// parseRange reads start and end as unix seconds. The default is the last hour.
 func parseRange(r *http.Request) (timeRange, error) {
 	now := time.Now()
 	tr := timeRange{now.Add(-time.Hour), now}
@@ -179,7 +174,6 @@ func parseRange(r *http.Request) (timeRange, error) {
 	return tr, nil
 }
 
-// query posts a form to a backend and returns the response body.
 func (s *Server) query(ctx context.Context, base, path string, form url.Values) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+path, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -220,7 +214,6 @@ func (s *Server) do(req *http.Request) ([]byte, error) {
 	return body, nil
 }
 
-// errorText shortens a backend error. The metrics API wraps it in JSON.
 func errorText(body []byte) string {
 	msg := strings.TrimSpace(string(body))
 	var wrapped struct {

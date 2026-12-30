@@ -1,6 +1,3 @@
-// The Fjordscope design system. Screens only use these components and the
-// tokens in tokens.css, never colours of their own.
-
 import * as React from 'react';
 import * as TabsPrimitive from '@radix-ui/react-tabs';
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
@@ -17,7 +14,6 @@ import {
 
 const cx = (...a: Array<string | false | null | undefined>) => a.filter(Boolean).join(' ');
 
-/** Lucide icons used by the system, re-exported so screens draw the same set. */
 export const icons = {
   Search, X, CircleX, TriangleAlert, Info, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Check, Plus, Copy, Link2,
   Play, Pause, Clock, ArrowUp, ArrowDown, ExternalLink, Activity, ScrollText, Waypoints, Server, Bell,
@@ -27,8 +23,6 @@ export const icons = {
 
 const ic = (C: any, size = 14) => <C size={size} strokeWidth={1.75} aria-hidden="true" focusable="false" />;
 
-/* Floating parts render inside the nearest element that carries data-theme, so a menu opened
-   inside a dark region stays dark. */
 function useThemeContainer(ref: React.RefObject<HTMLElement | null>) {
   const [el, setEl] = React.useState<HTMLElement | null>(null);
   React.useLayoutEffect(() => {
@@ -40,18 +34,12 @@ function useThemeContainer(ref: React.RefObject<HTMLElement | null>) {
 
 type Preview = { 'data-preview'?: string };
 
-/* ───────────────────────── Button ───────────────────────── */
-
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement>, Preview {
-  /** primary: the one main action of a view. secondary (outlined): the default. ghost: toolbars and icon buttons. */
   variant?: 'primary' | 'secondary' | 'ghost';
   size?: 'sm' | 'md';
   icon?: React.ReactNode;
-  /** Shows only the icon; children become the accessible name. */
   iconOnly?: boolean;
-  /** Keeps focus and label, swaps the icon for a spinner and ignores clicks. */
   loading?: boolean;
-  /** Makes it a toggle (aria-pressed). */
   pressed?: boolean;
 }
 
@@ -76,13 +64,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
   );
 });
 
-/* ───────────────────────── Kbd ───────────────────────── */
-
 export function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
   return <kbd className={cx('fs-kbd', className)}>{children}</kbd>;
 }
-
-/* ───────────────────────── Field parts ───────────────────────── */
 
 function FieldMessage({ id, invalid, children }: { id?: string; invalid?: boolean; children: React.ReactNode }) {
   return (
@@ -93,20 +77,13 @@ function FieldMessage({ id, invalid, children }: { id?: string; invalid?: boolea
   );
 }
 
-/* ───────────────────────── Input ───────────────────────── */
-
 export interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'size'>, Preview {
   size?: 'sm' | 'md';
-  /** Visible label above the field. Without it, pass aria-label. */
   label?: string;
-  /** Help or error text under the field. */
   message?: string;
   invalid?: boolean;
-  /** Monospace text, for queries, IDs and attribute values. */
   mono?: boolean;
-  /** Leading icon, such as icons.Search. */
   icon?: React.ReactNode;
-  /** Trailing content, such as a Kbd hint or a clear button. */
   suffix?: React.ReactNode;
   wrapperClassName?: string;
 }
@@ -134,8 +111,6 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
   );
 });
 
-/* ───────────────────────── Select ───────────────────────── */
-
 export interface SelectOption { value: string; label: React.ReactNode; hint?: string; disabled?: boolean }
 
 export interface SelectProps extends Preview {
@@ -151,7 +126,6 @@ export interface SelectProps extends Preview {
   disabled?: boolean;
   icon?: React.ReactNode;
   mono?: boolean;
-  /** Trigger width; the list is at least as wide. */
   width?: number | string;
   open?: boolean;
   defaultOpen?: boolean;
@@ -206,17 +180,12 @@ export function Select({
   );
 }
 
-/* ───────────────────────── Time range ───────────────────────── */
-
 type RangeUnit = 'm' | 'h' | 'd' | 'w' | 'mon';
 export interface TimeRangeValue {
-  /** Normalised text: "5h", "1mon". */
   text: string;
   amount: number;
   unit: RangeUnit;
-  /** "Last 5 hours". */
   label: string;
-  /** Start of the range for a given end (default now). Months step back by calendar month. */
   start: (now?: number) => number;
 }
 const RANGE_UNITS: Record<string, RangeUnit> = {
@@ -229,7 +198,6 @@ const RANGE_UNITS: Record<string, RangeUnit> = {
 const RANGE_NAMES: Record<RangeUnit, [string, string]> = { m: ['minute', 'minutes'], h: ['hour', 'hours'], d: ['day', 'days'], w: ['week', 'weeks'], mon: ['month', 'months'] };
 const RANGE_MS: Record<string, number> = { m: 6e4, h: 36e5, d: 864e5, w: 6048e5 };
 
-/** Reads "5h", "90m", "2 days", "1mon". m is minutes, mon is months. Returns null when it can't. */
 export function parseTimeRange(input: string): TimeRangeValue | null {
   const m = /^\s*(\d{1,4})\s*([a-z]+)\s*$/i.exec(input || '');
   if (!m) return null;
@@ -250,31 +218,21 @@ export function parseTimeRange(input: string): TimeRangeValue | null {
 const fromText = (t: number, now: number) => (sameDay(t, now) ? hhmm(t) : dayMonth(t, !sameYear(t, now)) + ', ' + hhmm(t));
 
 export interface TimeRangeProps extends Preview {
-  /** The current range as text, e.g. "15m", "5h", "1mon". */
   value: string;
-  /** Called with the normalised text ("5h") and the parsed range, from a preset or typed text. */
   onValueChange?: (text: string, range: TimeRangeValue) => void;
-  /** Preset rows, as text. Default 5m, 15m, 1h, 4h, 24h, 7d, 1mon. */
   presets?: string[];
-  /** An absolute range shown instead of value, e.g. "10:42–10:44" after a chart zoom. */
   customLabel?: string;
-  /** The longest range allowed, e.g. "13mon"; longer typed text is refused with a message. */
   max?: string;
   disabled?: boolean;
   size?: 'sm' | 'md';
-  /** Trigger width. Default 200px. */
   width?: number | string;
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Text already in the box when it opens. For documentation and tests. */
   defaultDraft?: string;
-  /** End of the range, for the "from" line. Default now. */
   now?: number;
-  /** Default "Time range". */
   'aria-label'?: string;
   className?: string;
-  /** Shown at the bottom of the open box, below the presets, e.g. a time zone switch. */
   footer?: React.ReactNode;
 }
 
@@ -403,20 +361,13 @@ export function TimeRange({
   );
 }
 
-/* ───────────────────────── Filter chip ───────────────────────── */
-
 export interface FilterChipProps extends Preview {
   field: string;
   value: string;
-  /** Excluded value: the chip says NOT. */
   exclude?: boolean;
-  /** Kept but not applied; still removable. */
   paused?: boolean;
-  /** Always shown: a chip can always be removed. Backspace or Delete on the chip does the same. */
   onRemove: () => void;
-  /** Opens the filter's editor (or toggles include/exclude). */
   onClick?: () => void;
-  /** Forces a state on the remove button, for documentation only. */
   removePreview?: string;
   className?: string;
 }
@@ -445,12 +396,8 @@ export function FilterChip({ field, value, exclude, paused, onRemove, onClick, c
   );
 }
 
-/* ───────────────────────── Table ───────────────────────── */
-
 export interface TableProps extends React.TableHTMLAttributes<HTMLTableElement> {
-  /** list: 28px rows (logs, events). summary: 40px rows (services, top lists). */
   density?: 'list' | 'summary';
-  /** Rows can be selected: the table becomes a grid with aria-selected rows. */
   selectable?: boolean;
 }
 export function Table({ density = 'list', selectable, className, children, ...rest }: TableProps) {
@@ -489,9 +436,7 @@ export function TableBody(props: React.ComponentPropsWithRef<'tbody'>) {
 }
 
 export interface TableRowProps extends React.HTMLAttributes<HTMLTableRowElement>, Preview {
-  /** The row whose details are open. Paints the selected background and a 2px bar in link. */
   selected?: boolean;
-  /** Makes the row interactive: click, Enter or Space select it. */
   onSelect?: () => void;
 }
 export const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(function TableRow(
@@ -516,12 +461,9 @@ export const TableRow = React.forwardRef<HTMLTableRowElement, TableRowProps>(fun
 });
 
 export interface TableCellProps extends React.TdHTMLAttributes<HTMLTableCellElement> {
-  /** Right-aligned tabular numbers. */
   numeric?: boolean;
-  /** 12px monospace: messages, IDs, timestamps. */
   mono?: boolean;
   muted?: boolean;
-  /** One line with an ellipsis. */
   truncate?: boolean;
 }
 export function TableCell({ numeric, mono, muted, truncate, className, children, ...rest }: TableCellProps) {
@@ -532,8 +474,6 @@ export function TableCell({ numeric, mono, muted, truncate, className, children,
   );
 }
 
-/* ───────────────────────── Tabs ───────────────────────── */
-
 export interface TabsProps extends React.ComponentPropsWithoutRef<typeof TabsPrimitive.Root> {}
 export function Tabs({ className, ...p }: TabsProps) {
   return <TabsPrimitive.Root className={cx('fs-tabs', className)} {...p} />;
@@ -542,7 +482,6 @@ export function TabList({ className, ...p }: React.ComponentPropsWithoutRef<type
   return <TabsPrimitive.List className={cx('fs-tablist', className)} {...p} />;
 }
 export interface TabProps extends React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>, Preview {
-  /** A count after the label, such as matching logs. */
   count?: React.ReactNode;
 }
 export const Tab = React.forwardRef<HTMLButtonElement, TabProps>(function Tab({ className, count, children, ...p }, ref) {
@@ -557,11 +496,8 @@ export function TabPanel({ className, ...p }: React.ComponentPropsWithoutRef<typ
   return <TabsPrimitive.Content className={cx('fs-tabpanel', className)} {...p} />;
 }
 
-/* ───────────────────────── Tooltip ───────────────────────── */
-
 export interface TooltipProps {
   content: React.ReactNode;
-  /** Keyboard shortcut shown after the text. */
   shortcut?: string;
   side?: 'top' | 'right' | 'bottom' | 'left';
   align?: 'start' | 'center' | 'end';
@@ -569,7 +505,6 @@ export interface TooltipProps {
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   delayDuration?: number;
-  /** One focusable element, such as a Button. */
   children: React.ReactElement;
 }
 export function Tooltip({ content, shortcut, side = 'top', align = 'center', open, defaultOpen, onOpenChange, delayDuration = 400, children }: TooltipProps) {
@@ -590,27 +525,19 @@ export function Tooltip({ content, shortcut, side = 'top', align = 'center', ope
   );
 }
 
-/* ───────────────────────── Side panel ───────────────────────── */
 
 export type PanelWidth = number | `${number}%`;
 export interface SidePanelProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The heading, e.g. the log message. */
   title: React.ReactNode;
-  /** A line above the title: status badge, time, service. */
   meta?: React.ReactNode;
-  /** Buttons before Close, e.g. previous/next row and copy link. */
   actions?: React.ReactNode;
   footer?: React.ReactNode;
   children?: React.ReactNode;
-  /** Default 480px; never wider than 70% of its container. */
   width?: PanelWidth;
-  /** false keeps focus in the list so J and K keep working. Default true. */
   autoFocus?: boolean;
-  /** A drag handle on the left edge (arrow keys too) sets the width, from minWidth to 70% of the container. */
   resizable?: boolean;
-  /** Smallest width when resizable. Default 360. */
   minWidth?: number;
   onWidthChange?: (width: number) => void;
   className?: string;
@@ -676,13 +603,9 @@ export function SidePanel({ open, onOpenChange, title, meta, actions, footer, ch
   );
 }
 
-/* ───────────────────────── Status badge ───────────────────────── */
-
 export interface StatusBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
-  /** error and warn are for problems only and always carry their icon. */
   tone?: 'fatal' | 'error' | 'warn' | 'info' | 'neutral';
   size?: 'sm' | 'md';
-  /** An icon for info or neutral (fatal, error and warn have fixed ones). */
   icon?: React.ReactNode;
 }
 export function StatusBadge({ tone = 'neutral', size = 'md', icon, className, children, ...rest }: StatusBadgeProps) {
@@ -696,56 +619,36 @@ export function StatusBadge({ tone = 'neutral', size = 'md', icon, className, ch
   );
 }
 
-/* ───────────────────────── Line chart ───────────────────────── */
-
 export interface LineSeries {
   name: string;
   values: Array<number | null>;
-  /** Fixed slot 0–7 for this entity (e.g. a service) so it keeps its colour everywhere. Defaults to its index. */
   colorIndex?: number;
-  /** A dashed line: tells apart series of one entity that share its colour, such as p50 and p99 beside p95. */
   dashed?: boolean;
   area?: boolean;
 }
 export interface LineChartProps {
   title?: React.ReactNode;
-  /** One timestamp (ms) per value. */
   times: number[];
   series: LineSeries[];
-  /** Hides the legend, when something else names the series. */
   hideLegend?: boolean;
-  /** Plot height in px, axes included. Default 160. */
   height?: number;
-  /** Unit after values in the tooltip and table, e.g. "logs" or "ms". */
   unit?: string;
   formatValue?: (v: number) => string;
   formatTime?: (t: number) => string;
-  /** Called with [start, end] in ms after a drag across the plot. */
   onZoom?: (range: [number, number]) => void;
-  /** Refetching: keeps the last render at reduced opacity. */
   loading?: boolean;
   emptyMessage?: string;
-  /** Controlled crosshair (an index into times), to sync several charts. null hides it. */
   cursorIndex?: number | null;
   onCursorChange?: (index: number | null) => void;
-  /** Series names hidden at first (the legend toggles them). */
   defaultHidden?: string[];
-  /** A drag in progress, as [startIndex, endIndex]. For documentation. */
   selection?: [number, number] | null;
-  /** Names at the line ends when 2–4 series are shown and they don't collide. Default true. */
   endLabels?: boolean;
-  /** The "Table" toggle that swaps the plot for its numbers. Default true. */
   tableToggle?: boolean;
   actions?: React.ReactNode;
-  /** Moments to mark with a dashed line and a label, e.g. a new service.version. */
   markers?: Array<{ time: number; label: string }>;
-  /** Shown in the header while a range is selected (by a drag, or `selection`), after its time span: e.g. Zoom in, View traces, View logs for that time. */
   selectionActions?: React.ReactNode;
-  /** 'head' puts the legend in the header row, so charts side by side keep their plots level. Default 'below'. */
   legendPosition?: 'below' | 'head';
-  /** Dims every series but this one, e.g. while its table row is pointed at. */
   highlight?: string | null;
-  /** IANA time zone for axis labels and tooltips, e.g. "Europe/Copenhagen". Default: the viewer's. */
   timeZone?: string;
   className?: string;
   'aria-label'?: string;
@@ -828,7 +731,6 @@ export function LineChart({
   const x = (i: number) => M.left + (n <= 1 ? pw / 2 : (i / (n - 1)) * pw);
   const y = (v: number) => M.top + ph - (v / top) * ph;
 
-  // end labels: skip all if any two collide
   let ends: Array<{ name: string; yy: number; slot: number }> = [];
   if (labelsOn) {
     ends = visible.map((v) => {
@@ -838,7 +740,6 @@ export function LineChart({
     for (let k = 1; k < ends.length; k++) if (ends[k]!.yy - ends[k - 1]!.yy < 13) { ends = []; break; }
   }
 
-  // time ticks
   const span = n > 1 ? times[n - 1]! - times[0]! : 0;
   const maxTicks = Math.max(2, Math.floor(pw / 84));
   const tstep = STEPS.find((s) => span / s <= maxTicks) ?? STEPS[STEPS.length - 1]!;
@@ -1068,17 +969,12 @@ export function LineChart({
   );
 }
 
-/* ───────────────────────── Segmented control ───────────────────────── */
-
 export interface SegmentedOption {
   value: string;
   label: React.ReactNode;
-  /** A count after the label, e.g. matching logs. */
   count?: React.ReactNode;
-  /** A leading icon at 14px (12px at size sm). */
   icon?: React.ReactNode;
   disabled?: boolean;
-  /** Documentation only: forces a look (hover, focus) on this option. */
   preview?: string;
 }
 export interface SegmentedControlProps {
@@ -1086,13 +982,10 @@ export interface SegmentedControlProps {
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
-  /** md is 28px (control-md), sm is 24px (control-sm). */
   size?: 'sm' | 'md';
-  /** Required: names the choice, e.g. "Trace view". */
   'aria-label': string;
   className?: string;
 }
-/** Two to four mutually exclusive views of the same thing, side by side. A radio group: arrow keys move and choose. */
 export function SegmentedControl({ options, value, defaultValue, onValueChange, size = 'md', className, 'aria-label': label }: SegmentedControlProps) {
   const [inner, setInner] = React.useState(defaultValue ?? options[0]?.value);
   const current = value ?? inner;
@@ -1141,39 +1034,22 @@ export function SegmentedControl({ options, value, defaultValue, onValueChange, 
   );
 }
 
-/* ───────────────────────── Span bar ───────────────────────── */
-
 export interface SpanBarProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'content'> {
-  /** The operation or route, e.g. "POST /payments/authorize". */
   name: string;
-  /** The service that owns the span. Always named: after the label, and in the accessible name. */
   service: string;
-  /** The duration as shown, e.g. "2.00 s". */
   duration: string;
-  /** The service's fixed slot: 0 is chart-1 … 7 is chart-8. Services use only 0, 2, 6, 4, 5 (blue, green, violet, pink, forest). */
   colorIndex: number;
-  /** origin: the error started in this span (full error style). passed: it only passed on a child's error (a quiet mark). */
   error?: 'origin' | 'passed';
-  /** The span whose details are open: a 2px link outline. */
   selected?: boolean;
-  /** label: name, then service and duration (flame graph). duration: the duration only (waterfall, where the name has its own column). none: no text, for spans too short to read. */
   content?: 'label' | 'duration' | 'none';
-  /** Called on click, Enter or Space. */
   onSelect?: () => void;
-  /** Recedes while other spans are highlighted (a legend service, Find span matches): faint ground and edge, muted text. */
   dimmed?: boolean;
-  /** One of the highlighted spans: a 1px text-coloured outline, so even grey services stand out. */
   highlighted?: boolean;
-  /** Replaces the tooltip and accessible name, e.g. the list of spans in a merged bar. */
   tooltip?: string;
-  /** Bar height in px. Default 28 (flame graph); 20 in a 28px waterfall row, centred, leaving room for the selected outline. */
   height?: number;
-  /** A group of repeated sibling spans shown as one bar, e.g. 6 for "SELECT prices × 6". duration is then the group's total. */
   count?: number;
-  /** Documentation only: forces a look (hover, focus). */
   'data-preview'?: string;
 }
-/** One span in a flame graph or waterfall, tinted with its service's colour. Place it in a positioned box that sets its start and width. */
 export const SpanBar = React.forwardRef<HTMLButtonElement, SpanBarProps>(function SpanBar(
   { name, service, duration, colorIndex, error, selected, content = 'label', onSelect, onClick, dimmed, highlighted, tooltip, count, height, className, style, ...rest },
   ref,
@@ -1197,20 +1073,16 @@ export const SpanBar = React.forwardRef<HTMLButtonElement, SpanBarProps>(functio
       {content !== 'none' && error === 'origin' && <span className="fs-span-origin">{ic(CircleX, 12)}</span>}
       {content !== 'none' && error === 'passed' && <span className="fs-span-passed">{ic(CircleX, 12)}</span>}
       {content === 'label' && <span className="fs-span-name">{label}</span>}
-      {/* The space keeps the words apart for screen readers. */}{' '}
+      {' '}
       {content === 'label' && <span className="fs-span-meta">{service} · {duration}</span>}
       {content === 'duration' && <span className="fs-span-meta">{duration}</span>}
     </button>
   );
 });
 
-/* ───────────────────────── Approximate label ───────────────────────── */
-
 export interface ApproximateLabelProps extends React.HTMLAttributes<HTMLSpanElement> {
-  /** Why the match is approximate. Shown on hover and read by screen readers. */
   reason?: string;
 }
-/** Marks a log or other item that was matched by service and time instead of by trace or span ID. */
 export function ApproximateLabel({ reason = 'Matched by service and time: this log has no trace ID', className, ...rest }: ApproximateLabelProps) {
   return (
     <span className={cx('fs-approx', className)} title={reason} {...rest}>
@@ -1221,27 +1093,19 @@ export function ApproximateLabel({ reason = 'Matched by service and time: this l
   );
 }
 
-/* ───────────────────────── Service legend ───────────────────────── */
-
 export interface LegendService {
   name: string;
-  /** The service's fixed slot (0 chart-1 … 7 chart-8; 8 and up chart-other grey). */
   colorIndex: number;
-  /** Optional count after the name, e.g. spans in this trace. */
   count?: React.ReactNode;
 }
 export interface ServiceLegendProps {
   services: LegendService[];
-  /** The service kept highlighted by a click, or null. */
   value?: string | null;
   onValueChange?: (name: string | null) => void;
-  /** Called while a service is pointed at or focused (null when that ends), so the graph can highlight it before any click. */
   onPreviewChange?: (name: string | null) => void;
-  /** Default "Services". */
   'aria-label'?: string;
   className?: string;
 }
-/** Names each service beside its colour. Pointing at or focusing one highlights its spans; clicking keeps it on. */
 export function ServiceLegend({ services, value = null, onValueChange, onPreviewChange, className, 'aria-label': label = 'Services' }: ServiceLegendProps) {
   const [preview, setPreview] = React.useState<string | null>(null);
   const show = (n: string | null) => { setPreview(n); onPreviewChange?.(n); };
@@ -1270,24 +1134,17 @@ export function ServiceLegend({ services, value = null, onValueChange, onPreview
   );
 }
 
-/* ───────────────────────── Environment select ───────────────────────── */
-
 export interface EnvironmentSelectProps {
-  /** A deployment.environment.name value as found in the data, NOT_SET, or "all". */
   value: string;
   onValueChange?: (value: string) => void;
-  /** The deployment.environment.name values found in the data, as written there (e.g. "prod", "staging"). */
   environments: string[];
-  /** Data without deployment.environment.name exists: adds "Not set" (value EnvironmentSelect.NOT_SET). Default true. */
   includeNotSet?: boolean;
   size?: 'sm' | 'md';
-  /** Trigger width. Default 184px. */
   width?: number | string;
   open?: boolean;
   defaultOpen?: boolean;
   className?: string;
 }
-/** The deployment.environment.name a list page shows. One per page, in the top bar; never mix environments silently. */
 export const ENV_NOT_SET = '__not_set__';
 export function EnvironmentSelect({ value, onValueChange, environments = [], includeNotSet = true, size = 'md', width = 184, open, defaultOpen, className }: EnvironmentSelectProps) {
   const options: SelectOption[] = environments.map((e) => ({ value: e, label: e }));
@@ -1309,32 +1166,23 @@ export function EnvironmentSelect({ value, onValueChange, environments = [], inc
   );
 }
 
-/* ───────────────────────── Attribute list ───────────────────────── */
-
 export interface Attribute { key: string; value: string | number | boolean | null }
 export interface AttributeGroup {
-  /** "Span attributes", "Log attributes" or "Resource". */
   title: string;
-  /** The key this group has in View raw, e.g. "attributes" or "resource". */
   jsonKey: string;
   attributes: Attribute[];
 }
 export interface AttributeListProps {
   groups: AttributeGroup[];
-  /** Filter on (exclude false) or exclude (true) a value. */
   onFilter?: (key: string, value: string, exclude: boolean, group: string) => void;
   onCopy?: (key: string, value: string) => void;
-  /** Keys whose value opens something, e.g. trace_id. */
   onOpen?: Record<string, () => void>;
-  /** Show the search field from this many attributes. Default 12. */
   searchFrom?: number;
   defaultRaw?: boolean;
   defaultQuery?: string;
-  /** Documentation only: shows one row's actions as if hovered. */
   previewKey?: string;
   className?: string;
 }
-/** Attributes in groups (what happened, then what produced it), each value copyable, filterable and excludable, with search and a raw JSON view. */
 export function AttributeList({ groups, onFilter, onCopy, onOpen, searchFrom = 12, defaultRaw = false, defaultQuery = '', previewKey, className }: AttributeListProps) {
   const [raw, setRaw] = React.useState(defaultRaw);
   const [query, setQuery] = React.useState(defaultQuery);
@@ -1348,7 +1196,7 @@ export function AttributeList({ groups, onFilter, onCopy, onOpen, searchFrom = 1
     return JSON.stringify(o, null, 2);
   }, [groups]);
   const copy = (text: string, what: string, key?: string) => {
-    try { navigator.clipboard?.writeText(text); } catch (e) { /* not allowed here */ }
+    try { navigator.clipboard?.writeText(text); } catch (e) { }
     if (key) onCopy?.(key, text);
     setSaid(what + ' copied');
   };
@@ -1397,25 +1245,16 @@ export function AttributeList({ groups, onFilter, onCopy, onOpen, searchFrom = 1
   );
 }
 
-/* ───────────────────────── Stack trace ───────────────────────── */
-
 export interface StackTraceProps {
-  /** exception.type, e.g. "java.net.http.HttpTimeoutException". */
   type: string;
-  /** exception.message. */
   message?: string;
-  /** exception.stacktrace, line breaks kept. */
   stacktrace: string;
-  /** Lines shown before "Show all". Default 8. */
   collapsedLines?: number;
   defaultExpanded?: boolean;
-  /** From a setting that says which code is yours (e.g. "com.fjordshop."): those frames are semibold and other frames muted. Without it every line looks the same. */
   highlight?: string;
-  /** Start with long lines wrapped. Default false: lines scroll sideways. */
   defaultWrap?: boolean;
   className?: string;
 }
-/** An exception: type and message first, then the stack trace in mono with line breaks kept, collapsed when long, with a copy button. */
 export function StackTrace({ type, message, stacktrace, collapsedLines = 8, defaultExpanded = false, highlight, defaultWrap = false, className }: StackTraceProps) {
   const [expanded, setExpanded] = React.useState(defaultExpanded);
   const [wrap, setWrap] = React.useState(defaultWrap);
@@ -1439,7 +1278,7 @@ export function StackTrace({ type, message, stacktrace, collapsedLines = 8, defa
         <span className="fs-exc-tools">
         <Button size="sm" variant="ghost" icon={ic(WrapText, 12)} pressed={wrap} onClick={() => setWrap(!wrap)}>Wrap lines</Button>
         <Tooltip content={copied ? 'Copied' : 'Copy type, message and stack trace'}>
-          <Button size="sm" variant="ghost" icon={ic(copied ? Check : Copy, 12)} onClick={() => { try { navigator.clipboard?.writeText(type + (message ? ': ' + message : '') + '\n' + stacktrace); } catch (e) { /* not allowed here */ } setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
+          <Button size="sm" variant="ghost" icon={ic(copied ? Check : Copy, 12)} onClick={() => { try { navigator.clipboard?.writeText(type + (message ? ': ' + message : '') + '\n' + stacktrace); } catch (e) { } setCopied(true); }}>{copied ? 'Copied' : 'Copy'}</Button>
         </Tooltip>
         </span>
       </div>
@@ -1456,18 +1295,12 @@ export function StackTrace({ type, message, stacktrace, collapsedLines = 8, defa
   );
 }
 
-/* ───────────────────────── Checkbox ───────────────────────── */
-
 export interface CheckboxProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type' | 'size'> {
-  /** Some but not all children are checked. */
   indeterminate?: boolean;
   onCheckedChange?: (checked: boolean) => void;
-  /** The label; the whole row is clickable. */
   children?: React.ReactNode;
-  /** Documentation only: forces a look (hover, focus). */
   'data-preview'?: string;
 }
-/** A native checkbox, drawn with the system's tokens. */
 export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(function Checkbox(
   { indeterminate, onCheckedChange, onChange, children, className, style, 'data-preview': preview, ...rest },
   ref,
@@ -1489,45 +1322,31 @@ export const Checkbox = React.forwardRef<HTMLInputElement, CheckboxProps>(functi
   );
 });
 
-/* ───────────────────────── Filter list ───────────────────────── */
-
 export interface FilterValue {
   value: string;
-  /** Shown instead of value. */
   label?: React.ReactNode;
   count: number;
   checked?: boolean;
-  /** A service: its slot's 8px dot before the name. */
   colorIndex?: number;
-  /** A level or status: shown as its StatusBadge. */
   tone?: 'fatal' | 'error' | 'warn' | 'info' | 'neutral';
-  /** Monospace value: IDs, pod names, versions. */
   mono?: boolean;
 }
 export interface FilterGroup {
-  /** The field, e.g. "service.name". */
   key: string;
-  /** Heading. Use the field name unless several fields are combined (then a plain name such as "Level"). */
   title: string;
-  /** Explains a combined field, e.g. "severity_text and severity_number". */
   hint?: string;
   values: FilterValue[];
-  /** Start folded. */
   defaultFolded?: boolean;
 }
 export interface FilterListProps {
   groups: FilterGroup[];
   onToggle?: (key: string, value: string, checked: boolean) => void;
-  /** The whole list folded into a 40px rail. */
   collapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
-  /** Values shown per group before "Show all". Default 6. */
   visible?: number;
-  /** Default 232px. */
   width?: number;
   className?: string;
 }
-/** Filters with counts down the left of an explorer: each field a group, each value a checkbox with its count. The list folds into a rail. */
 export function FilterList({ groups, onToggle, collapsed = false, onCollapsedChange, visible = 6, width = 232, className }: FilterListProps) {
   const [folded, setFolded] = React.useState<Record<string, boolean>>({});
   const [all, setAll] = React.useState<Record<string, boolean>>({});
@@ -1594,46 +1413,32 @@ export function FilterList({ groups, onToggle, collapsed = false, onCollapsedCha
   );
 }
 
-/* ───────────────────────── Volume chart ───────────────────────── */
-
 export interface VolumeSeries {
   name: string;
-  /** One count per bucket. */
   values: number[];
-  /** error and warn for problems (status colours); neutral (chart-other grey) for everything else, OK included. */
   tone: 'error' | 'warn' | 'neutral';
 }
 export interface VolumeMarker {
-  /** Bucket index. */
   index: number;
-  /** Shown in the tooltip, e.g. "FATAL". */
   label: string;
   count?: number;
 }
 export interface VolumeChartProps {
   title?: React.ReactNode;
-  /** Bucket start times (ms). */
   times: number[];
-  /** Bottom to top. Problems go on top, where they are seen first. */
   series: VolumeSeries[];
-  /** Rare events too small to see as a bar (FATAL): an octagon above the bucket. */
   markers?: VolumeMarker[];
   markerName?: string;
-  /** A time to mark with a 2px link line, e.g. the open log. */
   cursor?: number | null;
-  /** Plot height, default 96. */
   height?: number;
-  /** "logs", "spans". */
   unit?: string;
   formatTime?: (t: number) => string;
-  /** Called with [start, end] in ms after a drag across the bars. */
   onZoom?: (range: [number, number]) => void;
   actions?: React.ReactNode;
   className?: string;
 }
 const volColor = (t: VolumeSeries['tone']) => (t === 'error' ? 'var(--status-error)' : t === 'warn' ? 'var(--status-warn)' : 'var(--chart-other)');
 const niceMax = (v: number) => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; };
-/** Counts over time as stacked bars, one stack per bucket, with a legend that names every series and its total. Drag to zoom. */
 export function VolumeChart({ title, times, series, markers = [], markerName = 'FATAL', cursor, height = 96, unit = '', formatTime, onZoom, actions, className }: VolumeChartProps) {
   const n = times.length;
   const totals = times.map((_, i) => series.reduce((s, x) => s + (x.values[i] || 0), 0));
@@ -1717,22 +1522,15 @@ export function VolumeChart({ title, times, series, markers = [], markerName = '
   );
 }
 
-/* ───────────────────────── Sparkline ───────────────────────── */
-
 export interface SparklineProps {
   values: Array<number | null>;
-  /** error and warn draw the line in their status colour: only for the metric that is the problem. Default neutral (text-muted). */
   tone?: 'neutral' | 'warn' | 'error';
-  /** Default 72 x 20. */
   width?: number;
   height?: number;
-  /** Start the scale at 0 (counts, rates). Default true. */
   zero?: boolean;
-  /** Required: what the line shows, e.g. "Error rate, last 30 minutes, rising from 0.2% to 30%". */
   'aria-label': string;
   className?: string;
 }
-/** A small trend line next to a number in a table row. No axes, no tooltip: the number beside it is the value. */
 export function Sparkline({ values = [], tone = 'neutral', width = 72, height = 20, zero = true, className, 'aria-label': label }: SparklineProps) {
   const nums = values.filter((v): v is number => v != null);
   const max = Math.max(...nums, 0), min = zero || !nums.length ? 0 : Math.min(...nums);

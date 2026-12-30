@@ -75,13 +75,11 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   const filters = page.getByRole("complementary", { name: "Filters" });
   const box = (shown: string) => page.getByRole("button", { name: `${shown} filter`, exact: true });
   await expect(rows).toHaveCount(9);
-  // The search fills the column next to the filters, above the tabs.
   const [bar, list, results, tabs] = await Promise.all([page.locator(".results .search .fs-input"), filters, page.locator(".results"), page.getByRole("tablist")].map((l) => l.boundingBox()));
   expect(bar!.x).toBeGreaterThan(list!.x + list!.width);
   expect(Math.abs(bar!.width - results!.width)).toBeLessThan(2);
   expect(bar!.y + bar!.height).toBeLessThanOrEqual(tabs!.y);
 
-  // A click on a value adds its term as a box. The environment is the one chosen for every page.
   await filters.getByRole("checkbox", { name: /^staging/ }).click();
   await expect(box("env:staging")).toBeVisible();
   await expect(search).toHaveValue("");
@@ -98,7 +96,6 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await page.getByRole("button", { name: "Remove filter: health is critical" }).click();
   await expect(rows).toHaveCount(5);
 
-  // Typing suggests keys, then values with their counts.
   await search.pressSequentially("hea");
   await expect(page.getByRole("option").first()).toContainText("health:");
   await search.press("ArrowDown");
@@ -117,7 +114,6 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await expect(rows).toHaveText([/notifications/]);
   await expect(page.getByRole("tab", { name: /Only logs/ })).toContainText("2");
 
-  // A typo is marked, and Backspace brings the last box back to be fixed.
   await search.pressSequentially("health:eror ");
   await expect(page.locator(".fs-chip.is-unknown")).toHaveCount(1);
   await box("health:eror").click();
@@ -138,7 +134,6 @@ test("the filters on the left add key:value terms to the search", async ({ page 
   await expect(box("env:prod")).toBeVisible();
   await expect(box("health:unknown")).toBeVisible();
 
-  // Fast typing keeps every box.
   await search.fill("");
   await search.pressSequentially("namespace:po");
   await search.press("Escape");
@@ -167,7 +162,6 @@ test("the service map leads to a service", async ({ page }) => {
   await expect(map.locator("a")).toHaveCount(4);
   await expect(map.locator("a", { hasText: "payment" }).locator("rect").first()).toHaveClass("bad");
   await expect(map.locator("a", { hasText: "checkout" }).locator("rect").first()).toHaveClass("warned");
-  // Colours go to instrumented services only. Counting coredns and kustomize-controller, payment would be grey.
   await expect(map.locator("a", { hasText: "payment" }).locator(".edge-color")).toHaveAttribute("style", /--chart-5\)/);
   await map.locator("a", { hasText: "payment" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("payment");
@@ -199,7 +193,6 @@ test("the setup page shows the state of each database", async ({ page }) => {
 });
 
 test("times can be shown in UTC, on every page", async ({ page }) => {
-  // The tests run in Copenhagen, one hour ahead of UTC in December.
   await page.goto("/#/logs?range=30m");
   const label = page.locator(".time-text");
   await expect(label).toHaveText(/CET$/);
@@ -216,7 +209,6 @@ test("times can be shown in UTC, on every page", async ({ page }) => {
   expect(param(page, "tz")).toBe("utc");
   const utc = await page.locator(".list tbody tr").first().locator("td").first().innerText();
   expect(Number(local.slice(0, 2)) - Number(utc.slice(0, 2))).toBe(1);
-  // It follows to other pages, and is remembered without the URL.
   await page.getByRole("navigation", { name: "Main" }).getByTitle("Services").click();
   expect(param(page, "tz")).toBe("utc");
   await page.goto("/#/services");
