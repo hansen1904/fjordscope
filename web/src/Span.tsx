@@ -7,7 +7,6 @@ import {
   icons,
   Input,
   SegmentedControl,
-  SpanBar,
   StackTrace,
   StatusBadge,
   Tab,
@@ -16,7 +15,6 @@ import {
   Tabs,
 } from "./ds";
 import { clock, duration } from "./format";
-import { useSlot } from "./names";
 import { href } from "./route";
 import { around } from "./time";
 import { peerOf } from "./trace";
@@ -254,45 +252,5 @@ function TimelineRow({ entry: { time, service, log, event } }: { entry: Entry })
       </summary>
       <AttributeList groups={[{ title: log ? "Log attributes" : "Event attributes", jsonKey: "attributes", attributes: list(attributes) }]} />
     </details>
-  );
-}
-
-/** The calls made by a span, on its own time scale. */
-export function ChildSpans({ trace, span, onSelect }: { trace: Trace; span: Span; onSelect: (s: Span) => void }) {
-  const slot = useSlot();
-  const children = trace.spans.filter((s) => s.parentId === span.id);
-  if (!children.length) return null;
-  const most = 8;
-  const total = Math.max(1, span.durationUs);
-  return (
-    <div className="children">
-      <p>
-        <b>Child spans</b> <span className="muted">{children.length > most ? `first ${most} of ${children.length}` : children.length}</span>
-      </p>
-      {children.slice(0, most).map((c) => {
-        const left = Math.min(98, Math.max(0, ((c.offsetUs - span.offsetUs) / total) * 100));
-        const width = Math.min(100 - left, Math.max(1, (c.durationUs / total) * 100));
-        return (
-          <div key={c.id} className="child">
-            <div style={{ left: `${left}%`, width: `${width}%` }}>
-              <SpanBar
-                name={c.name}
-                service={c.service}
-                duration={duration(c.durationUs)}
-                colorIndex={slot(c.service)}
-                error={c.errorStart ? "origin" : c.error ? "passed" : undefined}
-                content={width > 45 ? "label" : "none"}
-                onSelect={() => onSelect(c)}
-              />
-            </div>
-            {width <= 45 && (
-              <span className="child-text" style={left + width < 50 ? { left: `calc(${left + width}% + 6px)` } : { right: `calc(${100 - left}% + 6px)` }}>
-                {c.name} <span className="muted">{duration(c.durationUs)}</span>
-              </span>
-            )}
-          </div>
-        );
-      })}
-    </div>
   );
 }

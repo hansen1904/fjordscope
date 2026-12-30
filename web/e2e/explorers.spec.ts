@@ -86,3 +86,25 @@ test("spans can be sorted by duration, limited to roots and opened", async ({ pa
   await page.getByRole("link", { name: /Open full trace/ }).click();
   await expect(page.locator(".trace-summary")).toContainText("POST /orders");
 });
+
+test("a picked span shows its whole trace, with every span", async ({ page }) => {
+  await page.goto("/#/traces?range=30m&env=prod");
+  await page.locator(rows, { hasText: "SELECT stock" }).first().click();
+  const trace = page.getByRole("region", { name: "Whole trace" });
+  await expect(trace).toContainText("9 spans · 4 services · 1.00 s");
+  await expect(trace.getByRole("treeitem")).toHaveCount(10);
+  await expect(trace.getByRole("treeitem", { selected: true })).toContainText("SELECT stock");
+  await trace.getByRole("treeitem").filter({ hasText: "cardpay" }).click();
+  await expect(page.locator(".fs-panel")).toContainText("Error started here: request timed out");
+  await expect(trace.getByRole("treeitem")).toHaveCount(10);
+});
+
+test("a link to a span or log that is no longer in the list still opens it", async ({ page }) => {
+  await page.goto("/#/traces?range=5m&env=staging&sel=2026-03-10T11%3A59%3A00.310Z~s5");
+  await expect(page.locator(".fs-panel")).toContainText("POST api.cardpay.example/v1/authorizations");
+  await page.goto("/#/logs?range=5m&env=prod&sel=2026-03-10T11%3A40%3A10.000Z~s5");
+  await expect(page.locator(".fs-panel")).toContainText("message 59");
+  await page.goto("/#/traces?range=5m&sel=2026-01-01T00%3A00%3A00Z~gone");
+  await expect(page.getByText("The selected span is no longer stored.")).toBeVisible();
+  await expect(page.locator(".fs-panel")).toHaveCount(0);
+});

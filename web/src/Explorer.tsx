@@ -23,6 +23,17 @@ const searchQuery = (params: URLSearchParams, time: string) => {
 /** Identifies a row in a link. */
 const rowKey = (r: Row) => `${r.time}~${r.spanId}`;
 
+const SELECTION = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)~(\w*)$/;
+const LONGEST_SPAN_S = 86_400;
+
+const lookupQuery = (signal: Signal, sel: string) => {
+  const [, time, spanId] = SELECTION.exec(sel) ?? [];
+  if (!time || (signal === "spans" && !spanId)) return null;
+  const second = Math.floor(Date.parse(time) / 1000);
+  const [q, seconds] = signal === "spans" ? [`span_id:="${spanId}"`, LONGEST_SPAN_S] : [`_time:${time}`, 2];
+  return new URLSearchParams({ q, start: String(second - 1), end: String(second + seconds) }).toString();
+};
+
 const COLLAPSED = "fjordscope.filters";
 
 export function Explorer({ signal, config }: { signal: Signal; config: Config }) {
@@ -34,7 +45,7 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
   const list = useApi<{ rows: Row[] }>(`${base}/list?${query}${slowest ? "&sort=duration" : ""}`);
   const histogram = useApi<Histogram>(`${base}/histogram?${query}`);
   const facets = useApi<{ facets: Facet[] }>(`${base}/facets?${query}`);
-  const [width, setWidth] = useState(460);
+  const [width, setWidth] = useState(signal === "spans" ? 620 : 460);
   const [folded, setFolded] = useState<boolean | null>(null);
   const saved = localStorage.getItem(COLLAPSED) === "1";
   const search = useRef<HTMLInputElement>(null);
@@ -45,7 +56,11 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
   const found = sel ? rows.findIndex((r) => rowKey(r) === sel) : -1;
   // A row stays open after newer ones push it out of the list.
   const [kept, setKept] = useState<Row | null>(null);
-  const selected = found >= 0 ? rows[found]! : kept && sel === rowKey(kept) ? kept : null;
+  const listed = found >= 0 ? rows[found]! : kept && sel === rowKey(kept) ? kept : null;
+  const unlisted = sel && list.data && !listed ? lookupQuery(signal, sel) : null;
+  const lookup = useApi<{ rows: Row[] }>(unlisted && `${base}/list?${unlisted}`);
+  const selected = listed ?? lookup.data?.rows.find((r) => rowKey(r) === sel) ?? null;
+  const lost = sel && list.data && !selected && (!unlisted || (!lookup.loading && (lookup.data || lookup.error)));
   const select = (r: Row | null) => {
     setKept(r);
     setParams({ sel: r && rowKey(r) }, true);
@@ -78,6 +93,11 @@ export function Explorer({ signal, config }: { signal: Signal; config: Config })
       <div className="explorer">
         <SearchBar ref={search} signal={signal} facets={facets.data?.facets ?? []} onAdd={addFilter} />
         {list.error && <Notice tone="error">{list.error}</Notice>}
+        {lost && (
+          <Notice tone="info">
+            {lookup.error ? `Could not load the selected ${signal === "logs" ? "log" : "span"}: ${lookup.error}` : `The selected ${signal === "logs" ? "log" : "span"} is no longer stored.`}
+          </Notice>
+        )}
         <div className="explorer-body">
           {facets.data && (
             <FilterList
