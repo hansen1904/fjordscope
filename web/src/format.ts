@@ -52,4 +52,10 @@ export const HEALTH = ["critical", "warning", "ok", "unknown"] as const;
 export type Health = (typeof HEALTH)[number];
 export const health = (errorRatio: number | null): Health =>
   errorRatio === null ? "unknown" : errorRatio >= CRITICAL ? "critical" : errorRatio >= WARNING ? "warning" : "ok";
+export function aboveSince(points: { t: number; v: number }[], limit: number): { since: number | null; now: boolean } | null {
+  const last = points.findLastIndex((p) => p.v >= limit);
+  if (last < 0) return null;
+  const before = points.slice(0, last).findLastIndex((p) => p.v < limit);
+  return { since: before < 0 ? null : points[before + 1]!.t, now: last === points.length - 1 };
+}
 export const isProblem = (errorRatio: number | null) => errorRatio !== null && errorRatio >= WARNING;

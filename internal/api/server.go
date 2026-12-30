@@ -60,6 +60,7 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /api/explore/{signal}/histogram", s.exploreHistogram)
 	handle("GET /api/explore/{signal}/facets", s.exploreFacets)
 	handle("GET /api/traces/{id}", s.getTrace)
+	handle("GET /api/traces/{id}/usual", s.getUsual)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, &apiError{http.StatusNotFound, "no such endpoint"})
 	})

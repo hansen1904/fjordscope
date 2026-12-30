@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -229,37 +230,107 @@ func (s *Server) parseJaeger(body []byte) ([]Trace, error) {
 // getTrace returns a trace with its logs. A failing log backend does not hide
 // the trace itself.
 func (s *Server) getTrace(r *http.Request) (any, error) {
-	if s.cfg.Backends.Traces == "" {
-		return nil, notConfigured("traces")
-	}
-	id := r.PathValue("id")
-	if !validTraceID.MatchString(id) {
-		return nil, badRequest("a trace ID is 16 to 32 hexadecimal characters")
-	}
-	body, err := s.get(r.Context(), s.cfg.Backends.Traces, "/select/jaeger/api/traces/"+id, nil)
-	if err != nil {
-		var se *statusError
-		if errors.As(err, &se) && se.status == http.StatusNotFound {
-			return nil, &apiError{http.StatusNotFound, "trace not found; new traces can take about 30 seconds to appear"}
-		}
-		return nil, err
-	}
-	traces, err := s.parseJaeger(body)
+	t, err := s.loadTrace(r)
 	if err != nil {
 		return nil, err
 	}
-	if len(traces) == 0 {
-		return nil, &apiError{http.StatusNotFound, "trace not found; new traces can take about 30 seconds to appear"}
-	}
-	out := map[string]any{"trace": traces[0], "logs": []Log{}, "warnings": []string{}}
+	out := map[string]any{"trace": t, "logs": []Log{}, "warnings": []string{}}
 	if s.cfg.Backends.Logs != "" {
-		logs, err := s.traceLogs(r.Context(), traces[0])
+		logs, err := s.traceLogs(r.Context(), t)
 		if err != nil {
-			log.Printf("loading logs for trace %s: %v", id, err)
+			log.Printf("loading logs for trace %s: %v", t.ID, err)
 			out["warnings"] = []string{"Could not load logs for this trace."}
 		} else {
 			out["logs"] = logs
 		}
 	}
 	return out, nil
+}
+
+func (s *Server) loadTrace(r *http.Request) (Trace, error) {
+	if s.cfg.Backends.Traces == "" {
+		return Trace{}, notConfigured("traces")
+	}
+	id := r.PathValue("id")
+	if !validTraceID.MatchString(id) {
+		return Trace{}, badRequest("a trace ID is 16 to 32 hexadecimal characters")
+	}
+	body, err := s.get(r.Context(), s.cfg.Backends.Traces, "/select/jaeger/api/traces/"+id, nil)
+	if err != nil {
+		var se *statusError
+		if errors.As(err, &se) && se.status == http.StatusNotFound {
+			return Trace{}, &apiError{http.StatusNotFound, "trace not found; new traces can take about 30 seconds to appear"}
+		}
+		return Trace{}, err
+	}
+	traces, err := s.parseJaeger(body)
+	if err != nil {
+		return Trace{}, err
+	}
+	if len(traces) == 0 {
+		return Trace{}, &apiError{http.StatusNotFound, "trace not found; new traces can take about 30 seconds to appear"}
+	}
+	return traces[0], nil
+}
+
+const (
+	usualWindow   = time.Hour
+	usualMinSpans = 10
+	usualLimit    = 1000
+)
+
+var spanKinds = map[string]string{"1": "internal", "2": "server", "3": "client", "4": "producer", "5": "consumer"}
+
+type Usual struct {
+	Service string `json:"service"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	P50Us   int64  `json:"p50Us"`
+}
+
+func (s *Server) getUsual(r *http.Request) (any, error) {
+	t, err := s.loadTrace(r)
+	if err != nil {
+		return nil, err
+	}
+	services, names := map[string]bool{}, map[string]bool{}
+	for _, sp := range t.Spans {
+		services[sp.Service], names[sp.Name] = true, true
+	}
+	env := t.Environment
+	if env == "" {
+		env = noEnvironment
+	}
+	sig := s.spanSignal()
+	body, err := s.query(r.Context(), sig.backend, "/select/logsql/query", url.Values{
+		"query": {fmt.Sprintf(`* | stats by (%q, "name", "kind") count() hits, quantile(0.5, duration) p50 | filter hits:>=%d | sort by (hits desc) limit %d`,
+			spanService, usualMinSpans, usualLimit)},
+		"extra_filters": {sig.base, `!status_code:="2"`, inValues(spanService, services), inValues("name", names), environmentFilter(sig.environment, env)},
+		"start":         {t.Start.Add(-usualWindow).Format(time.RFC3339Nano)}, "end": {t.Start.Format(time.RFC3339Nano)},
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []Usual{}
+	err = eachLine(body, func(f map[string]string) {
+		ns, err := strconv.ParseFloat(f["p50"], 64)
+		if err != nil {
+			return
+		}
+		kind := f["kind"]
+		if k, ok := spanKinds[kind]; ok {
+			kind = k
+		}
+		out = append(out, Usual{f[spanService], f["name"], kind, int64(ns / 1000)})
+	})
+	return map[string]any{"usual": out}, err
+}
+
+func inValues(field string, values map[string]bool) string {
+	quoted := make([]string, 0, len(values))
+	for v := range values {
+		quoted = append(quoted, strconv.Quote(v))
+	}
+	slices.Sort(quoted)
+	return strconv.Quote(field) + ":in(" + strings.Join(quoted, ",") + ")"
 }

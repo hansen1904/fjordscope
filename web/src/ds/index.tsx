@@ -700,6 +700,7 @@ export interface LineSeries {
   colorIndex?: number;
   /** A dashed line: tells apart series of one entity that share its colour, such as p50 and p99 beside p95. */
   dashed?: boolean;
+  area?: boolean;
 }
 export interface LineChartProps {
   title?: React.ReactNode;
@@ -854,6 +855,21 @@ export function LineChart({
     return d;
   };
 
+  const areaPath = (vals: Array<number | null>) => {
+    let d = '', from = -1;
+    for (let i = 0; i <= vals.length; i++) {
+      const v = vals[i];
+      if (v != null) {
+        d += (from < 0 ? `M${x(i).toFixed(1)} ${y(0).toFixed(1)}` : '') + `L${x(i).toFixed(1)} ${y(v).toFixed(1)}`;
+        if (from < 0) from = i;
+      } else if (from >= 0) {
+        d += `L${x(i - 1).toFixed(1)} ${y(0).toFixed(1)}Z`;
+        from = -1;
+      }
+    }
+    return d;
+  };
+
   const idxAt = (clientX: number) => {
     const r = wrapRef.current!.querySelector('svg')!.getBoundingClientRect();
     const px = clientX - r.left - M.left;
@@ -984,6 +1000,7 @@ export function LineChart({
             ))}
             {hasData && (
               <g clipPath={`url(#fs-clip${uid})`}>
+                {visible.filter((v) => v.s.area).map((v) => <path key={v.s.name} className="fs-area" d={areaPath(v.s.values)} style={{ fill: seriesColor(v.slot) }} />)}
                 {visible.map((v) => <path key={v.s.name} className="fs-line" d={path(v.s.values)} style={{ stroke: seriesColor(v.slot), strokeDasharray: v.s.dashed ? '5 3' : undefined, opacity: highlight && highlight !== v.s.name ? 0.15 : undefined }} />)}
               </g>
             )}

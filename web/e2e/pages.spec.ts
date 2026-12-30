@@ -21,6 +21,22 @@ test("services list problems first, per environment", async ({ page }) => {
   expect(param(page, "env")).toBe("staging");
 });
 
+test("the service with the highest error rate is explained on top", async ({ page }) => {
+  await page.goto("/#/services");
+  const top = page.getByRole("region", { name: /payment requests fail/ });
+  await expect(top).toContainText("12% of payment requests fail in prod");
+  await expect(top).toContainText("Above 5% since 12:51. It is below that now.");
+  await expect(top).toContainText("7% of calls to api.cardpay.example fail.");
+  await expect(top).toContainText("Also failing: checkout 7%, which calls payment.");
+  await expect(top.getByRole("link", { name: "See failing traces" })).toHaveAttribute("href", /(?=.*env=prod)(?=.*service%3Dpayment)(?=.*status%3Derror)/);
+  await page.goto("/#/services?env=staging");
+  await expect(page.locator(".services tbody tr")).toHaveCount(4);
+  await expect(page.locator(".attention")).toHaveCount(0);
+  await page.goto("/#/services?show=logs");
+  await expect(page.locator(".sources tbody tr").first()).toBeVisible();
+  await expect(page.locator(".attention")).toHaveCount(0);
+});
+
 test("sources that only send logs are listed apart, by namespace", async ({ page }) => {
   await page.goto("/#/services");
   await expect(page.locator(".services tbody tr")).toHaveCount(9);
@@ -124,7 +140,7 @@ test("the filters on the left add key:value terms to the search", async ({ page 
 test("a time selected in a service chart leads to its traces and logs", async ({ page }) => {
   await page.goto("/#/services/payment?env=prod");
   await expect(page.getByText("7% of calls to api.cardpay.example fail")).toBeVisible();
-  await drag(page, ".charts svg", 0.5, 0.8);
+  await drag(page, ".charts .fs-chart-svg", 0.5, 0.8);
   const actions = page.getByRole("group", { name: "Selected time" });
   for (const name of ["View traces", "View logs"]) {
     await expect(actions.getByRole("link", { name })).toHaveAttribute("href", /(?=.*env=prod)(?=.*from=\d+)(?=.*to=\d+)(?=.*service%3Dpayment)/);

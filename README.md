@@ -56,8 +56,9 @@ The demo services log in different ways on purpose:
 - **Traces and logs explorers:** filters with counts, a volume histogram, and a
   side panel that keeps your place in the list. Press `j` and `k` to move between
   entries and `Esc` to close.
-- **Trace view:** flame graph and waterfall, where an error started, time per
-  service, span events and links, and the logs of each span.
+- **Trace view:** waterfall and flame graph, how long each span took compared with
+  the usual, where an error started, time per service, span events and links, and
+  the logs of each span.
 - **Light and dark theme**, following the system unless you choose one.
 - **Local time or UTC**, chosen in the time range menu. Every time follows it,
   charts included, and shared links keep it.

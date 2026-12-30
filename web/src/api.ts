@@ -99,6 +99,7 @@ export type Facet = { field: string; values: { value: string; count: number }[] 
 export type Resource = { name: string; hits: number; errorRatio: number; p50Us: number; p95Us: number; p99Us: number };
 export type Dependency = Resource & { kind: string };
 export type TraceResponse = { trace: Trace; logs: Log[]; warnings: string[] };
+export type Usual = { service: string; name: string; kind: string; p50Us: number };
 export type Edge = { parent: string; child: string; callCount: number };
 
 type State<T> = { data?: T; error?: string; status?: number; loading: boolean };

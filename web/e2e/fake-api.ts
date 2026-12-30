@@ -1,5 +1,5 @@
 import { test as base, expect, type Page } from "@playwright/test";
-import type { Config, Dependency, Edge, Facet, Histogram, Log, Metric, Metrics, Names, Resource, Series, Service, Span, SpanRow, Status, Trace, TraceResponse } from "../src/api";
+import type { Config, Dependency, Edge, Facet, Histogram, Log, Metric, Metrics, Names, Resource, Series, Service, Span, SpanRow, Status, Trace, TraceResponse, Usual } from "../src/api";
 
 // A fake API with fixed data. It is typed with the types of the UI, so the two
 // can't drift apart unnoticed. The Go tests cover what the real API returns.
@@ -150,6 +150,10 @@ function answer(path: string, q: URLSearchParams): { status?: number; json: unkn
   }
   const id = /^traces\/(\w+)$/.exec(path)?.[1];
   if (id) return typed<TraceResponse>({ trace: trace(id, START), logs: LOGS.filter((l) => l.level === "error").slice(0, 2).map((l) => ({ ...l, time: iso(START + 500) })), warnings: [] });
+  if (/^traces\/\w+\/usual$/.test(path)) {
+    const usual = (service: string, name: string, kind: string, ms: number): Usual => ({ service, name, kind, p50Us: ms * 1000 });
+    return typed<{ usual: Usual[] }>({ usual: [usual("storefront", "POST /orders", "server", 200), usual("inventory", "SELECT stock", "client", 28), usual("payment", "POST api.cardpay.example/v1/authorizations", "client", 50)] });
+  }
   const page = /^services\/(\w+)\/(\w+)$/.exec(path);
   if (page?.[2] === "metrics") {
     const series = { rate: line(q, () => 2.5), errorRatio: line(q, (i) => (i > 12 && i < 18 ? 0.3 : 0)), p50: line(q, () => 0.05), p95: line(q, () => 0.2), p99: line(q, () => 0.4) };

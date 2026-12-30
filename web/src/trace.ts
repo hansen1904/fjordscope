@@ -1,4 +1,4 @@
-import type { Span } from "./api";
+import type { Span, Usual } from "./api";
 
 /**
  * One row of a trace: a span with its children, or several identical spans in a
@@ -195,4 +195,23 @@ export function timeTicks(a: number, b: number, most: number): number[] {
   const out: number[] = [];
   for (let t = Math.ceil(a / step) * step; t <= b; t += step) out.push(t);
   return out;
+}
+
+const operation = (s: { service: string; name: string; kind: string }) => JSON.stringify([s.service, s.name, s.kind]);
+
+export function usualDurations(usual: Usual[]): (span: Span) => number | undefined {
+  const found = new Map(usual.map((u) => [operation(u), u.p50Us]));
+  return (span) => found.get(operation(span));
+}
+
+const SLOWER = 1.5;
+const NOTICEABLE_US = 1000;
+
+export type Comparison = { text: string; slow: boolean };
+
+export function compareToUsual(durationUs: number, usualUs: number): Comparison {
+  const longer = durationUs > usualUs;
+  const ratio = longer ? durationUs / Math.max(1, usualUs) : usualUs / Math.max(1, durationUs);
+  if (ratio < SLOWER || Math.abs(durationUs - usualUs) < NOTICEABLE_US) return { text: "as usual", slow: false };
+  return { text: `${ratio < 10 ? Number(ratio.toFixed(1)) : Math.round(ratio)}× ${longer ? "slower" : "faster"}`, slow: longer };
 }

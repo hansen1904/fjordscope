@@ -1,9 +1,9 @@
-import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { Span } from "./api";
 import { icons, SpanBar } from "./ds";
 import { duration } from "./format";
 import { useSlot } from "./names";
-import { ancestors, type Entry, flameRows, isGroup, startCollapsed, timeTicks, type Tree, treeRows } from "./trace";
+import { ancestors, compareToUsual, type Entry, flameRows, isGroup, startCollapsed, timeTicks, type Tree, treeRows } from "./trace";
 import { Dot, icon } from "./ui";
 
 export type Zoom = [number, number];
@@ -17,6 +17,7 @@ type Props = {
   onSelect: (s: Span) => void;
   /** Spans to highlight, or null when nothing is searched for. */
   matches: Set<string> | null;
+  usualOf: (s: Span) => number | undefined;
 };
 
 function useWidth() {
@@ -198,6 +199,9 @@ export function Waterfall(props: Props) {
         <div ref={ref} className="axis">
           <Marks range={range} width={width} labels />
         </div>
+        <span className="wf-num">This trace</span>
+        <span className="wf-num wf-usual">Usual</span>
+        <span className="wf-num wf-usual">Difference</span>
       </div>
       <div ref={body} className="wf-body">
         <div className="marks wf-marks">
@@ -237,17 +241,10 @@ function WaterfallRow({ entry, depth, open, onToggle, range: [a, b], width, char
   const left = Math.min(width, Math.max(0, (entry.startUs - a) * px));
   const w = Math.max(3, Math.min(width, (entry.endUs - a) * px) - left);
   const visible = entry.endUs >= a && entry.startUs <= b;
-  const fits = w > 70;
-  let label: ReactNode = null;
-  if (visible && !fits) {
-    // Beside the bar, on the side that has room.
-    const style: CSSProperties = left + w + 70 < width ? { left: left + w + 4 } : { right: width - left + 4 };
-    label = (
-      <span className="wf-time" style={style}>
-        {props.error && <span className={props.error === "origin" ? "bad" : "muted"}>{icon(icons.CircleX, 12)}</span>} {props.duration}
-      </span>
-    );
-  }
+  const usual = chart.usualOf(span);
+  const own = entry.spans.reduce((n, s) => n + s.durationUs, 0) / entry.spans.length;
+  const difference = usual === undefined ? undefined : compareToUsual(own, usual);
+  const usualWidth = usual === undefined ? 0 : Math.max(2, Math.min(width, (entry.startUs + usual - a) * px) - left);
   return (
     <div
       className={`wf-row ${props.dimmed ? "is-dimmed" : ""}`}
@@ -282,11 +279,16 @@ function WaterfallRow({ entry, depth, open, onToggle, range: [a, b], width, char
       <div className="wf-track">
         {visible && (
           <div className="wf-bar" style={{ left, width: w }}>
-            <SpanBar {...props} selected={props.selected && !(group && open)} height={20} tabIndex={-1} content={fits ? "duration" : "none"} />
+            <SpanBar {...props} selected={props.selected && !(group && open)} height={14} tabIndex={-1} content="none" />
           </div>
         )}
-        {label}
+        {visible && !group && usual !== undefined && entry.startUs + usual >= a && <i className="wf-usual-bar" style={{ left, width: usualWidth }} />}
       </div>
+      <span className={`wf-num ${props.error === "origin" ? "bad" : ""}`}>
+        {props.error && <span className={props.error === "origin" ? "bad" : "muted"}>{icon(icons.CircleX, 12)}</span>} {duration(entry.spans.reduce((n, s) => n + s.durationUs, 0))}
+      </span>
+      <span className="wf-num wf-usual muted">{usual === undefined ? "–" : group ? `${entry.spans.length} × ${duration(usual)}` : duration(usual)}</span>
+      <span className={`wf-num wf-usual ${difference?.slow ? "is-slow" : "muted"}`}>{difference?.text ?? "–"}</span>
     </div>
   );
 }

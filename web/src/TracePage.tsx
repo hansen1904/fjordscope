@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
-import { type Log, type Span, type Trace, type TraceResponse, useApi } from "./api";
+import { type Log, type Span, type Trace, type TraceResponse, type Usual, useApi } from "./api";
 import { Button, icons, Input, SegmentedControl, ServiceLegend, SidePanel, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tooltip } from "./ds";
 import { clock, dateTime, duration } from "./format";
 import { slotColor, useSlot } from "./names";
 import { href, setParams, useRoute } from "./route";
 import { SpanDetails, SpanMeta } from "./Span";
 import { around, span as timeSpan } from "./time";
-import { buildTree, serviceTimes } from "./trace";
+import { buildTree, serviceTimes, usualDurations } from "./trace";
 import { FlameGraph, Waterfall, type Zoom } from "./TraceChart";
 import { Card, CopyButton, Dot, icon, LinkButton, Notice, Page, ServiceName, useKeys } from "./ui";
 
@@ -55,7 +55,10 @@ function TraceView({ title, trace, logs, warnings }: ViewProps) {
   const { params } = useRoute();
   const tree = useMemo(() => buildTree(trace.spans), [trace]);
   const origins = trace.spans.filter((s) => s.errorStart);
-  const view = params.get("view") === "waterfall" ? "waterfall" : "flame";
+  const view = params.get("view") === "flame" ? "flame" : "waterfall";
+  const usual = useApi<{ usual: Usual[] }>(`/api/traces/${encodeURIComponent(trace.id)}/usual`);
+  const usualOf = useMemo(() => usualDurations(usual.data?.usual ?? []), [usual.data]);
+  const originUsual = origins[0] && usualOf(origins[0]);
   const [zoom, setZoom] = useState<Zoom | null>(null);
   const [open, setOpen] = useState(innerWidth > 820);
   const [tab, setTab] = useState("info");
@@ -148,6 +151,7 @@ function TraceView({ title, trace, logs, warnings }: ViewProps) {
                   Error started in {origins[0].service} <code>{origins[0].name}</code>
                 </b>{" "}
                 {origins[0].statusMessage}
+                {originUsual !== undefined && ` · took ${duration(origins[0].durationUs)}, usually ${duration(originUsual)}`}
                 {origins.length > 1 && ` · and in ${origins.length - 1} more ${origins.length === 2 ? "span" : "spans"}`}
               </span>
             </button>
@@ -158,10 +162,10 @@ function TraceView({ title, trace, logs, warnings }: ViewProps) {
               <SegmentedControl
                 aria-label="Trace view"
                 value={view}
-                onValueChange={(v) => setParams({ view: v === "flame" ? null : v }, true)}
+                onValueChange={(v) => setParams({ view: v === "waterfall" ? null : v }, true)}
                 options={[
-                  { value: "flame", label: "Flame graph" },
                   { value: "waterfall", label: "Waterfall" },
+                  { value: "flame", label: "Flame graph" },
                 ]}
               />
               <Input
@@ -181,8 +185,15 @@ function TraceView({ title, trace, logs, warnings }: ViewProps) {
               </Button>
             </div>
             <Legend services={services} value={service} onValue={setService} onPreview={setPreview} />
-            <Chart tree={tree} total={total} zoom={zoom} onZoom={setZoom} selected={open ? selected : undefined} onSelect={select} matches={matches} />
-            <p className="muted hint">Drag across the spans to zoom into that time. Point at a service to highlight its spans.</p>
+            <Chart tree={tree} total={total} zoom={zoom} onZoom={setZoom} selected={open ? selected : undefined} onSelect={select} matches={matches} usualOf={usualOf} />
+            <p className="muted hint">
+              {view === "waterfall" && (
+                <>
+                  <span className="usual-key" aria-hidden="true" /> Usual is the median of the same operation in the hour before this trace, without failed spans.{" "}
+                </>
+              )}
+              Drag across the spans to zoom into that time. Point at a service to highlight its spans.
+            </p>
           </Card>
           <ServiceTimes spans={trace.spans} />
         </div>

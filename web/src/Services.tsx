@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { type Service, useApi } from "./api";
+import { type Config, type Service, useApi } from "./api";
+import { Attention } from "./Attention";
 import { Button, FilterChip, type FilterGroup, FilterList, icons, Select, Sparkline, Tab, TabList, TabPanel, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow, Tabs } from "./ds";
 import { CRITICAL, HEALTH, health, isProblem, percent, rate, seconds, WARNING } from "./format";
 import { useNames } from "./names";
@@ -63,7 +64,7 @@ const worstFirst = <T extends { value: string }>(values: T[]) => values.toSorted
 /** The filters shown for each tab. Sources with only logs have no health or signals to choose from. */
 const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "health", "signal", "namespace"], logs: ["env", "namespace"] };
 
-export function ServiceList() {
+export function ServiceList({ config }: { config: Config }) {
   const time = useTime();
   // Every environment, so the env filter can count them all.
   const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}`);
@@ -80,6 +81,7 @@ export function ServiceList() {
   const rows = found("services").sort(compare(sort));
   const distinct = (list: Service[]) => new Set(list.map((s) => s.name)).size;
   // A service counts once, under its worst environment.
+  const worst = rows.filter((s) => isProblem(s.errorRatio)).toSorted(compare("errorRatio"))[0];
   const critical = new Set(rows.filter((s) => health(s.errorRatio) === "critical").map((s) => s.name));
   const warning = new Set(rows.filter((s) => health(s.errorRatio) === "warning" && !critical.has(s.name)).map((s) => s.name));
   if (data && names && !names.services.length && !data.warnings.length) {
@@ -124,6 +126,7 @@ export function ServiceList() {
     <Page env title="Services">
       {error && <Notice tone="error">{error}</Notice>}
       {data?.warnings.map((w) => <Notice key={w}>{w}</Notice>)}
+      {tab === "services" && config.metrics && worst && <Attention key={`${worst.name}/${worst.environment}`} service={worst} rows={all} config={config} />}
       <div className="explorer-body">
         <FilterList
           groups={groups}
