@@ -17,15 +17,11 @@ const (
 	metricSeriesShow = 20
 )
 
-// Metric is an entry in the metric list. A histogram's _bucket, _sum and
-// _count series are listed once, under their shared name.
 type Metric struct {
 	Name string `json:"name"`
-	Type string `json:"type"` // histogram, counter or gauge
+	Type string `json:"type"`
 }
 
-// groupMetrics guesses each metric's type from the Prometheus naming
-// conventions, because the stored data does not say.
 func groupMetrics(names []string) []Metric {
 	histograms := map[string]bool{}
 	for _, n := range names {
@@ -54,7 +50,6 @@ func groupMetrics(names []string) []Metric {
 	return out
 }
 
-// metricStrings fetches an endpoint that returns a list of strings.
 func (s *Server) metricStrings(r *http.Request, path string, limit int, match string) ([]string, error) {
 	tr, err := parseRange(r)
 	if err != nil {
@@ -95,8 +90,6 @@ func (s *Server) getMetricNames(r *http.Request) (any, error) {
 	return map[string]any{"metrics": groupMetrics(names), "truncated": len(names) >= metricNameLimit}, nil
 }
 
-// metricMatch selects a metric by its listed name, which for a histogram is
-// the name shared by its series.
 func metricMatch(name string) string {
 	return fmt.Sprintf("{__name__=%s or __name__=%s}", strconv.Quote(name), strconv.Quote(name+"_count"))
 }
@@ -118,16 +111,14 @@ func (s *Server) getMetricLabels(r *http.Request) (any, error) {
 	return map[string]any{"labels": labels}, err
 }
 
-// Series is one line in the metrics explorer.
 type Series struct {
-	Labels map[string]string `json:"labels"`
-	// Service is set when a label names a service, so the UI can link to it.
-	Service string  `json:"service"`
-	Points  []Point `json:"points"`
-	Avg     float64 `json:"avg"`
-	Min     float64 `json:"min"`
-	Max     float64 `json:"max"`
-	Last    float64 `json:"last"`
+	Labels  map[string]string `json:"labels"`
+	Service string            `json:"service"`
+	Points  []Point           `json:"points"`
+	Avg     float64           `json:"avg"`
+	Min     float64           `json:"min"`
+	Max     float64           `json:"max"`
+	Last    float64           `json:"last"`
 }
 
 func (s *Server) queryMetrics(r *http.Request) (any, error) {
@@ -170,7 +161,6 @@ func (s *Server) queryMetrics(r *http.Request) (any, error) {
 	return map[string]any{"step": step, "total": total, "series": series[:min(total, metricSeriesShow)]}, nil
 }
 
-// metricStep gives about 120 points per line.
 func metricStep(tr timeRange) int {
 	return max(15, int(tr.end.Sub(tr.start).Seconds())/120)
 }

@@ -15,51 +15,36 @@ import (
 	"time"
 )
 
-// place is a service in one environment, which is empty when not set.
 type place struct{ service, environment string }
 
-// Service is one row in the service list. Nil numbers mean "no metrics".
 type Service struct {
-	Name        string   `json:"name"`
-	Environment string   `json:"environment"`
-	Rate        *float64 `json:"rate"`
-	ErrorRatio  *float64 `json:"errorRatio"`
-	P95         *float64 `json:"p95"`
-	// The trends have the same start and step for every service.
-	RateTrend  []*float64 `json:"rateTrend"`
-	ErrorTrend []*float64 `json:"errorTrend"`
-	P95Trend   []*float64 `json:"p95Trend"`
-	Signals    []string   `json:"signals"`
-	// Instrumented is true when the service sends data itself: traces, request
-	// metrics or logs from an OpenTelemetry SDK. Otherwise only its logs are
-	// collected, as from any Kubernetes workload.
-	Instrumented bool `json:"instrumented"`
-	// Namespace is where most of its data comes from, such as a Kubernetes
-	// namespace, when the data says so.
-	Namespace string `json:"namespace"`
-	// Attributes holds the values of each attribute filter, by its key. A
-	// service can have several, such as two languages. Keys without any are left out.
-	Attributes map[string][]string `json:"attributes"`
-	Type       string              `json:"type"`
-	System     string              `json:"system"`
-	Filter     string              `json:"filter"`
+	Name         string              `json:"name"`
+	Environment  string              `json:"environment"`
+	Rate         *float64            `json:"rate"`
+	ErrorRatio   *float64            `json:"errorRatio"`
+	P95          *float64            `json:"p95"`
+	RateTrend    []*float64          `json:"rateTrend"`
+	ErrorTrend   []*float64          `json:"errorTrend"`
+	P95Trend     []*float64          `json:"p95Trend"`
+	Signals      []string            `json:"signals"`
+	Instrumented bool                `json:"instrumented"`
+	Namespace    string              `json:"namespace"`
+	Attributes   map[string][]string `json:"attributes"`
+	Type         string              `json:"type"`
+	System       string              `json:"system"`
+	Filter       string              `json:"filter"`
 }
 
-// sdkField is set by every OpenTelemetry SDK, and not by log collectors.
 const sdkField = "telemetry.sdk.language"
 
-// sighting is one group of stored data: which service, where it came from and
-// whether an SDK sent it.
 type sighting struct {
 	place
-	namespace string
-	hits      int
-	sdk       bool
-	// attributes are the values of the attribute filters, in their order.
+	namespace  string
+	hits       int
+	sdk        bool
 	attributes []string
 }
 
-// placeInfo is what all signals together say about one service.
 type placeInfo struct {
 	signals       []string
 	namespace     string
@@ -68,7 +53,6 @@ type placeInfo struct {
 	attributes    map[string][]string
 }
 
-// attributeFields are the names that the attribute filters read.
 func (s *Server) attributeFields() []string {
 	var out []string
 	for _, f := range s.cfg.AttributeFilters() {
@@ -77,8 +61,6 @@ func (s *Server) attributeFields() []string {
 	return out
 }
 
-// attributeValues reads the value of every attribute filter. The rename turns
-// a configured name into the one the backend uses.
 func (s *Server) attributeValues(f map[string]string, rename func([]string) []string) []string {
 	var out []string
 	for _, filter := range s.cfg.AttributeFilters() {
@@ -89,7 +71,6 @@ func (s *Server) attributeValues(f map[string]string, rename func([]string) []st
 
 func sameNames(names []string) []string { return names }
 
-// unique drops repeated names, and keeps the order.
 func unique(names []string) []string {
 	var out []string
 	for _, n := range names {
@@ -100,9 +81,6 @@ func unique(names []string) []string {
 	return out
 }
 
-// storedPlaces lists the services that wrote logs or spans, with the fields
-// that hold their namespace. For logs it also asks which came from an SDK. The
-// rename turns a configured name into the one that the signal uses.
 func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, rename func([]string) []string) ([]sighting, error) {
 	var by []string
 	namespace := rename(s.cfg.Fields.Namespace)
@@ -132,7 +110,6 @@ func (s *Server) storedPlaces(ctx context.Context, sig signal, tr timeRange, ren
 	return out, err
 }
 
-// metricPlaces lists the services that report request metrics.
 func (s *Server) metricPlaces(ctx context.Context, tr timeRange) ([]sighting, error) {
 	by := unique(slices.Concat(s.labels(), labelNames(s.cfg.Fields.Environment), labelNames(s.cfg.Fields.Namespace), labelNames(s.attributeFields())))
 	window := fmt.Sprintf("[%ds]", int(tr.end.Sub(tr.start).Seconds()))
@@ -153,8 +130,6 @@ func (s *Server) metricPlace(labels map[string]string) place {
 	return place{firstField(labels, s.labels()), firstField(labels, labelNames(s.cfg.Fields.Environment))}
 }
 
-// places asks every configured backend for its services, at the same time. If
-// one fails, the others are still returned along with a warning.
 func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo, []string) {
 	signals := []string{"metrics", "traces", "logs"}
 	found, errs := make([][]sighting, 3), make([]error, 3)
@@ -210,9 +185,6 @@ func (s *Server) places(ctx context.Context, tr timeRange) (map[place]*placeInfo
 	return out, warnings
 }
 
-// getNames lists every service and environment in the time range. The UI uses
-// it for the environment menu, and gives the instrumented services a fixed
-// colour each. Those that only have logs never appear in charts.
 func (s *Server) getNames(r *http.Request) (any, error) {
 	tr, err := parseRange(r)
 	if err != nil {
@@ -300,17 +272,14 @@ func (s *Server) getServices(r *http.Request) (any, error) {
 	return map[string]any{"services": services, "warnings": warnings}, nil
 }
 
-// trendPoints is the number of points in a small trend line.
 const trendPoints = 30
 
-// The numbers shown for each service.
 const (
 	kindRequests = iota
 	kindErrors
 	kindP95
 )
 
-// valuesByPlace holds one value per time for each service.
 type valuesByPlace map[place]map[int64]float64
 
 func (s *Server) loadByPlace(ctx context.Context, kind int, path string, form url.Values) (valuesByPlace, error) {
@@ -325,8 +294,6 @@ func (s *Server) loadByPlace(ctx context.Context, kind int, path string, form ur
 			out[p] = map[int64]float64{}
 		}
 		for _, pt := range smp.points {
-			// One service can span several label groups. Quantiles cannot be
-			// added, so the slowest group wins.
 			if kind == kindP95 {
 				out[p][pt.T] = math.Max(out[p][pt.T], pt.V)
 			} else {
@@ -337,16 +304,12 @@ func (s *Server) loadByPlace(ctx context.Context, kind int, path string, form ur
 	return out, err
 }
 
-// serviceNumbers loads the request metrics of every service, both for the
-// whole time range and as trends.
 func (s *Server) serviceNumbers(ctx context.Context, tr timeRange, env string) (map[place]Service, error) {
 	h := s.cfg.Metrics.DurationHistogram
 	by := strings.Join(append(s.labels(), labelNames(s.cfg.Fields.Environment)...), ", ")
 	all, failed := s.selector("", env, ""), s.selector("", env, s.cfg.Metrics.ErrorFilter)
 	seconds := int(tr.end.Sub(tr.start).Seconds())
 	step := max(15, seconds/trendPoints)
-	// increase, unlike rate, does not count a series that started inside the
-	// window as if it ran all along. Otherwise a new release counts twice.
 	expr := func(kind, window int) string {
 		switch kind {
 		case kindRequests:
@@ -417,8 +380,6 @@ func (s *Server) serviceNumbers(ctx context.Context, tr timeRange, env string) (
 	return out, nil
 }
 
-// mean is the average over the time a service was seen, which can be shorter
-// than the time range.
 func mean(points map[int64]float64) *float64 {
 	if len(points) == 0 {
 		return nil
@@ -431,7 +392,6 @@ func mean(points map[int64]float64) *float64 {
 	return &sum
 }
 
-// Release is a version of a service and when it was first seen.
 type Release struct {
 	Version string `json:"version"`
 	Since   int64  `json:"since"`
@@ -495,7 +455,6 @@ func (s *Server) getServiceMetrics(r *http.Request) (any, error) {
 	return map[string]any{"step": step, "series": series, "releases": releases}, nil
 }
 
-// Resource summarises one operation of a service.
 type Resource struct {
 	Name       string  `json:"name"`
 	Hits       int64   `json:"hits"`
@@ -505,7 +464,6 @@ type Resource struct {
 	P99Us      int64   `json:"p99Us"`
 }
 
-// spanStats counts and times the spans of a service, grouped by fields.
 func (s *Server) spanStats(r *http.Request, filter string, by []string, fn func(map[string]string, Resource)) error {
 	tr, err := parseRange(r)
 	if err != nil {
@@ -543,13 +501,11 @@ func (s *Server) spanStats(r *http.Request, filter string, by []string, fn func(
 	})
 }
 
-// Span kinds, as VictoriaTraces stores them.
 const (
-	incomingSpans = `kind:in("2", "5")` // server, consumer
-	outgoingSpans = `kind:in("3", "4")` // client, producer
+	incomingSpans = `kind:in("2", "5")`
+	outgoingSpans = `kind:in("3", "4")`
 )
 
-// getServiceResources lists the requests and messages that a service handles.
 func (s *Server) getServiceResources(r *http.Request) (any, error) {
 	if s.cfg.Backends.Traces == "" {
 		return nil, notConfigured("traces")
@@ -558,20 +514,16 @@ func (s *Server) getServiceResources(r *http.Request) (any, error) {
 	add := func(_ map[string]string, res Resource) { out = append(out, res) }
 	err := s.spanStats(r, incomingSpans, []string{"name"}, add)
 	if err == nil && len(out) == 0 {
-		// Some services, such as scheduled jobs, only have internal spans.
 		err = s.spanStats(r, "", []string{"name"}, add)
 	}
 	return map[string]any{"resources": out}, err
 }
 
-// Dependency is something that a service calls.
 type Dependency struct {
 	Resource
-	// Kind is the type of system, such as postgresql or kafka.
 	Kind string `json:"kind"`
 }
 
-// getDependencies groups the outgoing spans of a service by what they call.
 func (s *Server) getDependencies(r *http.Request) (any, error) {
 	if s.cfg.Backends.Traces == "" {
 		return nil, notConfigured("traces")
@@ -586,7 +538,6 @@ func (s *Server) getDependencies(r *http.Request) (any, error) {
 	return map[string]any{"dependencies": out}, err
 }
 
-// Edge is a call from one service to another.
 type Edge struct {
 	Parent    string `json:"parent"`
 	Child     string `json:"child"`

@@ -9,7 +9,6 @@ import { Card, ErrorRate, icon, LinkButton, Notice, Page, PROBLEM, PROBLEM_SLOT,
 
 const GREY = 8;
 
-/** Puts samples on an even time axis, so that gaps in the data show as gaps. */
 export function align(lines: Point[][], step: number, start: number, end: number) {
   const first = lines.find((l) => l.length)?.[0]?.t;
   if (first === undefined) return { times: [], values: lines.map(() => []) };
@@ -39,7 +38,6 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
   const [cursor, setCursor] = useState<number | null>(null);
   const [selection, setSelection] = useState<[number, number] | null>(null);
 
-  // With one environment there is one row. Several can't be added up, except for requests.
   const rows = summary.data?.services.filter((s) => s.name === name) ?? [];
   const only = rows.length === 1 ? rows[0] : undefined;
   const releases = metrics.data?.releases ?? [];
@@ -57,7 +55,6 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
   const index = (ms: number) => times.reduce((best, t, i) => (Math.abs(t - ms) < Math.abs(times[best]! - ms) ? i : best), 0);
   const chart = {
     times,
-    // The first version was already running, so only the ones after it are releases.
     markers: releases.slice(1).map((r) => ({ time: r.since * 1000, label: r.version })),
     cursorIndex: cursor,
     onCursorChange: setCursor,

@@ -11,7 +11,6 @@ concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-# Actions are pinned to a commit, because a tag can be moved to other code.
 jobs:
   image:
     name: Image

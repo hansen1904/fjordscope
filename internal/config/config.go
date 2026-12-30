@@ -1,4 +1,3 @@
-// Package config loads the Fjordscope configuration file.
 package config
 
 import (
@@ -15,22 +14,17 @@ import (
 )
 
 type Config struct {
-	Backends Backends `yaml:"backends"`
-	Fields   Fields   `yaml:"fields"`
-	Metrics  Metrics  `yaml:"metrics"`
-	// ServiceFilters are extra filters on the services page, such as team.
+	Backends       Backends        `yaml:"backends"`
+	Fields         Fields          `yaml:"fields"`
+	Metrics        Metrics         `yaml:"metrics"`
 	ServiceFilters []ServiceFilter `yaml:"service_filters"`
 }
 
-// ServiceFilter lets the services page filter by a resource attribute.
 type ServiceFilter struct {
-	// Key is what to type in the search, as in team:checkout.
-	Key string `yaml:"key"`
-	// Fields are the names the attribute may have, most preferred first.
+	Key    string   `yaml:"key"`
 	Fields []string `yaml:"fields"`
 }
 
-// The keys of the filters that every installation has.
 const (
 	KeyServiceNamespace = "service-namespace"
 	KeyLanguage         = "language"
@@ -41,8 +35,6 @@ var (
 	reservedKeys = []string{"env", "namespace", "health", "signal", "service", "type", KeyServiceNamespace, KeyLanguage}
 )
 
-// AttributeFilters lists the filters that read an attribute: those that every
-// installation has, then the configured ones.
 func (c Config) AttributeFilters() []ServiceFilter {
 	return append([]ServiceFilter{
 		{KeyServiceNamespace, c.Fields.ServiceNamespace},
@@ -50,35 +42,28 @@ func (c Config) AttributeFilters() []ServiceFilter {
 	}, c.ServiceFilters...)
 }
 
-// Backends holds base URLs. An empty URL disables that signal.
 type Backends struct {
 	Metrics string `yaml:"metrics"`
 	Logs    string `yaml:"logs"`
 	Traces  string `yaml:"traces"`
 }
 
-// Fields lists the names a concept may have in stored data, most preferred first.
 type Fields struct {
-	Service []string `yaml:"service"`
-	TraceID []string `yaml:"trace_id"`
-	SpanID  []string `yaml:"span_id"`
-	Level   []string `yaml:"level"`
-	// SeverityNumber is the OpenTelemetry number, used when there is no level.
-	SeverityNumber []string `yaml:"severity_number"`
-	Environment    []string `yaml:"environment"`
-	Version        []string `yaml:"version"`
-	// Namespace groups the sources that only send logs, such as Kubernetes workloads.
-	Namespace []string `yaml:"namespace"`
-	// ServiceNamespace is the group of services that a service belongs to.
+	Service          []string `yaml:"service"`
+	TraceID          []string `yaml:"trace_id"`
+	SpanID           []string `yaml:"span_id"`
+	Level            []string `yaml:"level"`
+	SeverityNumber   []string `yaml:"severity_number"`
+	Environment      []string `yaml:"environment"`
+	Version          []string `yaml:"version"`
+	Namespace        []string `yaml:"namespace"`
 	ServiceNamespace []string `yaml:"service_namespace"`
 	Language         []string `yaml:"language"`
 }
 
 type Metrics struct {
-	// DurationHistogram is the histogram name without the _bucket/_count suffix.
 	DurationHistogram string `yaml:"duration_histogram"`
-	// ErrorFilter is the label filter that selects failed requests.
-	ErrorFilter string `yaml:"error_filter"`
+	ErrorFilter       string `yaml:"error_filter"`
 }
 
 func Default() Config {
@@ -104,8 +89,6 @@ func Default() Config {
 	}
 }
 
-// Load reads a YAML file on top of the defaults. Unknown keys are errors, so
-// that typos do not silently fall back to a default.
 func Load(path string) (Config, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {

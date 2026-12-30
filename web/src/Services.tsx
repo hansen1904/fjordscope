@@ -37,14 +37,12 @@ function compare(sort: Sort) {
   };
 }
 
-/** "last 15 minutes, from 0.2% to 30%" for people who can't see the line. */
 function trendText(what: string, values: (number | null)[], format: (v: number) => string) {
   const known = values.filter((v) => v !== null);
   return known.length ? `${what} over time, from ${format(known[0]!)} to ${format(known.at(-1)!)}` : `${what} over time, no data`;
 }
 
 const COLLAPSED = "fjordscope.service-filters";
-/** Shown instead of the value. By key, as a namespace can also be called metrics. */
 const LABELS: Record<Key, Record<string, string> | undefined> = {
   env: { "not-set": "not set" },
   namespace: { none: "not set" },
@@ -70,7 +68,6 @@ export function ServiceList({ config }: { config: Config }) {
   const time = useTime();
   const map = useApi<{ edges: Edge[] }>(config.traces ? `/api/map?start=${time.start}&end=${time.end}` : null);
   const edges = map.data?.edges ?? [];
-  // Every environment, so the env filter can count them all.
   const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}&inferred=1`);
   const { names } = useNames();
   const { params } = useRoute();
@@ -80,7 +77,6 @@ export function ServiceList({ config }: { config: Config }) {
   const query = parseQuery(joinEnvironment(time.env, rest), [...KEYS, ...attributes]);
   const all = data?.services ?? [];
   const rows = all.filter((s) => matches(s, query)).sort(compare(sort));
-  // A service counts once, under its worst environment.
   const worst = !config.traces || map.data || map.error ? whereToLook(rows.filter((s) => s.type === "service"), edges) : undefined;
   const critical = new Set(rows.filter((s) => health(s.errorRatio) === "critical").map((s) => s.name));
   const warning = new Set(rows.filter((s) => health(s.errorRatio) === "warning" && !critical.has(s.name)).map((s) => s.name));
@@ -96,13 +92,11 @@ export function ServiceList({ config }: { config: Config }) {
     if (key === "env") setParams({ env: env === time.env ? null : env });
     else setParams({ q: toggleTerm(rest, key, value) || null });
   };
-  // Attributes that nothing here has would only be noise, unless one is searched for.
   const has = (key: Key) => all.some((s) => s.attributes[key]?.length);
   const shown = attributes.filter((key) => has(key) || query.terms.some((t) => t.key === key));
   const groups: FilterGroup[] = [...GROUPS, ...shown].map((key) => {
     const chosen = query.terms.filter((t) => t.key === key && !t.exclude).map((t) => t.value);
     const counts = facetCounts(all, query, key);
-    // Keep chosen values visible, even when nothing matches them any more.
     const gone = chosen.filter((c) => !counts.some((v) => v.value === c)).map((value) => ({ value, count: 0 }));
     return {
       key,
@@ -235,11 +229,6 @@ const KEY_HINTS: Record<string, string> = {
   language: "of the OpenTelemetry SDK",
 };
 
-/**
- * The search box. Finished terms show as boxes, so a typo shows at once:
- * a term with an unknown value is marked. The environment shows as an env:
- * box, though it lives in its own place in the URL, shared by every page.
- */
 function ServiceSearch({ env, rest, rows, known, attributes, shown }: { env: string; rest: string; rows: Service[]; known: Service[]; attributes: Key[]; shown: Key[] }) {
   const keys = [...KEYS, ...attributes];
   const termOf = (token: string) => parseTerm(token, keys);
@@ -253,8 +242,6 @@ function ServiceSearch({ env, rest, rows, known, attributes, shown }: { env: str
   const suggestions = open ? suggest(typing, rows, parseQuery(joinEnvironment(env, rest), keys), [...KEYS, ...shown]) : [];
   const listId = "service-suggestions";
 
-  // Follow changes made elsewhere, such as a click on a filter, but keep what
-  // is being typed while the URL still has it.
   useEffect(() => {
     setText((t) => {
       const last = finished(t) ? null : tokens(t).at(-1);
@@ -263,17 +250,14 @@ function ServiceSearch({ env, rest, rows, known, attributes, shown }: { env: str
     });
   }, [rest]);
 
-  /** The URL as it is now, with the boxes it holds beside what is typed. */
   const now = () => {
     const p = currentParams();
     const [e, r] = [p.get("env") ?? "", p.get("q") ?? ""];
     return { env: e, rest: tokens(r), boxes: tokens(joinEnvironment(e, r)).filter((t) => termOf(t) && !typed.includes(t)) };
   };
-  /** Puts the boxes and the text into the URL. A finished env: term sets the environment. */
   const apply = (next: string, terms: string[] = []) => {
     const all = [...now().boxes.filter((b) => termOf(b)?.key !== "env" || termOf(b)?.exclude), ...terms];
     const envTerm = terms.map(termOf).filter((t) => t?.key === "env" && !t.exclude).at(-1);
-    // A word filters as it is typed. A term waits until it is finished.
     const unfinished = finished(next) ? "" : (tokens(next).at(-1) ?? "");
     const live = tokens(next).filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude) && !(t === unfinished && t.includes(":")));
     const q = [...new Set([...all.filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude)), ...live])].join(" ");
@@ -343,7 +327,7 @@ function ServiceSearch({ env, rest, rows, known, attributes, shown }: { env: str
               e.preventDefault();
               accept(pick);
             } else if (e.key === "Enter") {
-              change(finished(text + " ") ? text + " " : text + '" '); // also closes an open quote
+              change(finished(text + " ") ? text + " " : text + '" ');
             } else if (e.key === "Escape") {
               if (open) setOpen(false);
               else input.current?.blur();

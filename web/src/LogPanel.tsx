@@ -28,7 +28,6 @@ export function StepButtons({ onStep, what }: { onStep: (d: 1 | -1) => void; wha
   );
 }
 
-/** A link that still finds the row later, by ending the time range just after it. */
 export function CopyRowLink({ time }: { time: string }) {
   const { start } = useTime();
   const text = () => {
@@ -43,7 +42,6 @@ export function CopyRowLink({ time }: { time: string }) {
   return <CopyButton kind="share" label="Copy link" text={text} />;
 }
 
-/** Fields with long names for things that run the code, most specific first. */
 const PLACES: [string, string][] = [
   ["k8s.pod.name", "pod"],
   ["container.id", "container"],
@@ -154,7 +152,6 @@ function TraceCard({ log }: { log: Log }) {
 }
 
 function Context({ log, field, label }: { log: Log; field: string; label: string }) {
-  // Only the entry's own environment: prod and staging are never neighbours.
   const env = log.environment || ENV_NOT_SET;
   const q = new URLSearchParams({ time: log.time, env, f: `${field}=${field === "service" ? log.service : log.fields[field]}` });
   const { data, error } = useApi<{ logs: Log[] }>(`/api/logs/context?${q}`);

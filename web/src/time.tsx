@@ -5,15 +5,12 @@ import { setParams, useRoute } from "./route";
 
 const DEFAULT = "15m";
 const LIVE_MS = 5000;
-/** The longest range the API accepts. */
 const MAX = "31d";
 
 type Time = {
   start: number;
   end: number;
-  /** The environment shown, or "" for all of them. */
   env: string;
-  /** The time range and environment, as arguments for the API. */
   query: string;
   fixed: boolean;
   live: boolean;
@@ -24,7 +21,6 @@ export const useTime = () => useContext(Ctx)!;
 
 const unix = () => Math.floor(Date.now() / 1000);
 
-/** Remembers the time zone, like the theme. The URL says it too, so a shared link shows the same times. */
 const ZONE_KEY = "fjordscope.timezone";
 const isUtc = (params: URLSearchParams) => params.get("tz") === "utc" || (!params.has("tz") && localStorage.getItem(ZONE_KEY) === "utc");
 
@@ -39,7 +35,6 @@ export function zoomTo(start: number, end: number) {
   setParams({ from: String(Math.floor(mid - half)), to: String(Math.ceil(mid + half)), live: null });
 }
 
-/** Link arguments for the minutes around a moment, in milliseconds. */
 export const around = (start: number, end = start) => ({
   from: String(Math.floor(start / 1000) - 300),
   to: String(Math.ceil(end / 1000) + 300),
@@ -56,7 +51,6 @@ export function TimeProvider({ children }: { children: ReactNode }) {
   const live = !fixed && params.get("live") === "1";
   const env = params.get("env") ?? "";
   const utc = isUtc(params);
-  // Set before the page draws, so every time on it uses the zone.
   setDisplayZone(utc ? "UTC" : undefined);
   useEffect(() => {
     if (utc && !params.has("tz")) setParams({ tz: "utc" }, true);
@@ -74,7 +68,6 @@ export function TimeProvider({ children }: { children: ReactNode }) {
     const query = `start=${start}&end=${end}${env ? `&env=${encodeURIComponent(env)}` : ""}`;
     return { start, end, env, query, fixed, live, refresh: () => setNow(unix()) };
   }, [fixed, from, to, now, range, live, env]);
-  // A new zone draws everything again, also what does not read the time.
   return (
     <Ctx.Provider value={value}>
       <Fragment key={utc ? "utc" : "local"}>{children}</Fragment>
@@ -82,7 +75,6 @@ export function TimeProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** "12:00–12:30", with the dates when it crosses midnight or is not today. */
 export function span(start: number, end: number): string {
   const [a, b] = [new Date(start * 1000), new Date(end * 1000)];
   const cut = end - start < 600 ? 8 : 5;
@@ -147,7 +139,6 @@ export function TimeControls() {
   );
 }
 
-/** The browser's own zone, such as "CET", whatever is shown now. */
 function localZone(end: number) {
   return new Intl.DateTimeFormat("en-GB", { timeZoneName: "short" }).formatToParts(end * 1000).find((p) => p.type === "timeZoneName")?.value ?? "";
 }

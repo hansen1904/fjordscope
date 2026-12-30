@@ -73,6 +73,8 @@ Stop the demo with `docker compose down`.
 | `web/e2e` | Browser tests |
 | `demo` | The services that make the demo data |
 | `docs/opentelemetry.md` | How Fjordscope reads OpenTelemetry data |
+| `docs/code-notes.md` | Why the code does some things the way it does |
+| `docs/design-tokens.md` | What each colour, size and text style is for |
 
 ## Guidelines
 
@@ -84,6 +86,10 @@ Stop the demo with `docker compose down`.
 - **Use the design system** for colours and components. Red and amber are only
   for problems. Check your change in both the light and the dark theme.
 - **Keep dependencies few.** Say in the pull request why a new one is needed.
+- **No code comments.** Let names and structure explain the code, and put a
+  reason worth keeping in the commit message or the
+  [code notes](docs/code-notes.md). Only comments that a tool reads, such as
+  `//go:embed`, and the explanations in `fjordscope.example.yml` are allowed.
 - **Add a test** when you fix a bug or change how something behaves.
 
 ## Check your change
@@ -94,6 +100,7 @@ go vet ./...
 go test ./...
 cd web
 npm test
+npm run check:comments
 npx playwright install --only-shell chromium   # once
 npm run test:e2e  # builds the UI and tests it in a browser
 ```

@@ -92,7 +92,6 @@ test("attributes from the server are keys too, and values with spaces are quoted
   assert.deepEqual(splitTyping('team:"Web ', keys), { terms: [], text: 'team:"Web ' });
   assert.deepEqual(splitTyping('team:"Web shop" ', keys), { terms: ['team:"Web shop"'], text: "" });
   assert.deepEqual(suggest('team:"web', rows, parseQuery(""), keys).map((s) => s.text), ['team:"Web shop"']);
-  // Every value that is offered can also be found.
   for (const { value } of facetCounts(rows, parseQuery(""), "team")) assert.equal(found(toggleTerm("", "team", value)).length, 1, value);
 });
 

@@ -1,5 +1,3 @@
-/* Fjordscope components. Every colour, space, radius, shadow and height is a token from tokens.css. */
-
 [data-theme="light"] { color-scheme: light; }
 [data-theme="dark"] { color-scheme: dark; }
 body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 20px; color: var(--text); background: var(--page); -webkit-font-smoothing: antialiased; }
@@ -7,7 +5,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-spin { display: inline-flex; animation: fs-spin 900ms linear infinite; }
 @keyframes fs-spin { to { transform: rotate(360deg); } }
 
-/* ── Button ── */
 .fs-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; height: var(--control-md); padding: 0 10px; border: 1px solid var(--border-control); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; white-space: nowrap; cursor: pointer; user-select: none; }
 .fs-btn svg { flex: none; }
 .fs-btn-sm { height: var(--control-sm); padding: 0 var(--space-2); font-size: 12px; gap: var(--space-1); }
@@ -30,7 +27,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 
 .fs-kbd { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 var(--space-1); border: 1px solid var(--border); border-radius: var(--radius); background: var(--page); color: var(--text-muted); font-family: var(--font-mono); font-size: 11px; line-height: 16px; font-weight: 500; }
 
-/* ── Field, Input, Select trigger ── */
 .fs-field { display: inline-flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .fs-field-label { color: var(--text-muted); font-size: 12px; line-height: 16px; font-weight: 500; }
 .fs-field-msg { display: flex; align-items: center; gap: var(--space-1); color: var(--text-muted); font-size: 12px; line-height: 16px; }
@@ -58,7 +54,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-select[data-state="open"] { border-color: var(--focus); }
 .fs-select[data-state="open"] .fs-select-chevron { transform: rotate(180deg); }
 
-/* ── Menu (select list) ── */
 .fs-menu { box-sizing: border-box; min-width: var(--radix-select-trigger-width, 160px); max-height: var(--radix-select-content-available-height, 320px); padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font-family: var(--font-sans); font-size: 13px; line-height: 20px; z-index: 50; overflow: hidden; }
 .fs-menu-viewport { display: flex; flex-direction: column; }
 .fs-menu-item { position: relative; display: flex; white-space: nowrap; align-items: center; gap: var(--space-2); height: var(--control-md); padding: 0 var(--space-2) 0 28px; border-radius: var(--radius); color: var(--text); cursor: pointer; outline: none; user-select: none; }
@@ -72,7 +67,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-menu-item[data-disabled] .fs-menu-hint { color: var(--text-disabled); }
 .fs-menu-sep { height: 1px; margin: var(--space-1) calc(-1 * var(--space-1)); background: var(--border); }
 
-/* ── Time range ── */
 .fs-range { width: 264px; max-height: none; }
 .fs-range-head { display: flex; flex-direction: column; gap: 6px; padding: var(--space-1) var(--space-1) 6px; }
 .fs-range-head .fs-input { width: 100%; }
@@ -82,7 +76,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-range-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .fs-menu-hint.is-mono { font-family: var(--font-mono); }
 
-/* ── Filter chip ── */
 .fs-chip { display: inline-flex; align-items: stretch; box-sizing: border-box; height: var(--control-sm); border: 1px solid var(--border-control); border-radius: var(--radius); background: var(--surface); color: var(--text); font-size: 12px; line-height: 16px; max-width: 320px; }
 .fs-chip button { font: inherit; color: inherit; background: none; border: 0; margin: 0; cursor: pointer; }
 .fs-chip-main { display: inline-flex; align-items: center; gap: var(--space-1); min-width: 0; padding: 0 6px 0 var(--space-2); border-radius: 3px 0 0 3px; }
@@ -99,7 +92,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-chip.is-paused { border-style: dashed; background: var(--page); }
 .fs-chip.is-paused .fs-chip-value { color: var(--text-muted); text-decoration: line-through; }
 
-/* ── Table ── */
 .fs-table { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; background: var(--surface); color: var(--text); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
 .fs-th { position: sticky; top: 0; z-index: 1; height: var(--row-list); box-sizing: border-box; padding: 0 var(--space-2); border-bottom: 1px solid var(--border); background: var(--surface); color: var(--text-muted); font-size: 12px; line-height: 16px; font-weight: 500; text-align: left; white-space: nowrap; }
 .fs-th:first-child, .fs-td:first-child { padding-left: var(--space-3); }
@@ -123,7 +115,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-tr:focus-visible > .fs-td:first-child, .fs-tr[data-preview~="focus"] > .fs-td:first-child { box-shadow: inset 2px 0 0 var(--focus), inset 0 2px 0 var(--focus), inset 0 -2px 0 var(--focus); }
 .fs-tr:focus-visible > .fs-td:last-child, .fs-tr[data-preview~="focus"] > .fs-td:last-child { box-shadow: inset -2px 0 0 var(--focus), inset 0 2px 0 var(--focus), inset 0 -2px 0 var(--focus); }
 
-/* ── Tabs ── */
 .fs-tablist { display: flex; gap: 0; border-bottom: 1px solid var(--border); }
 .fs-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; height: var(--tab-height); padding: 0 var(--space-3); border: 0; border-radius: var(--radius) var(--radius) 0 0; background: none; color: var(--text-muted); font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .fs-tab::after { content: ""; position: absolute; left: var(--space-2); right: var(--space-2); bottom: -1px; height: 2px; border-radius: 1px; background: transparent; }
@@ -137,11 +128,9 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-tab:disabled .fs-tab-count { color: var(--text-disabled); }
 .fs-tabpanel:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-/* ── Tooltip ── */
 .fs-tooltip { display: inline-flex; align-items: center; gap: var(--space-2); max-width: 280px; box-sizing: border-box; padding: var(--space-1) var(--space-2); border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font-family: var(--font-sans); font-size: 12px; line-height: 16px; z-index: 60; animation: fs-fade 120ms ease-out; }
 @keyframes fs-fade { from { opacity: 0; } }
 
-/* ── Side panel ── */
 .fs-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; display: flex; flex-direction: column; box-sizing: border-box; width: min(var(--fs-panel-width, var(--panel-width)), 70%); border-left: 1px solid var(--border); background: var(--surface); color: var(--text); box-shadow: var(--shadow-panel); outline: none; }
 .fs-panel[data-state="open"] { animation: fs-panel-in 160ms cubic-bezier(.2,.7,.2,1); }
 .fs-panel[data-state="closed"] { animation: fs-panel-out 120ms ease-in; }
@@ -160,7 +149,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-panel-body { flex: 1; min-height: 0; overflow: auto; }
 .fs-panel-footer { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--border); }
 
-/* ── Status badge ── */
 .fs-badge { display: inline-flex; align-items: center; gap: 3px; box-sizing: border-box; height: 20px; padding: 0 6px; border-radius: var(--radius); font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; vertical-align: middle; }
 .fs-badge svg { flex: none; }
 .fs-badge-sm { height: 18px; padding: 0 5px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
@@ -170,7 +158,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-badge-info { background: var(--info-bg); color: var(--text); }
 .fs-badge-neutral { background: var(--hover); color: var(--text-muted); }
 
-/* ── Line chart ── */
 .fs-chart { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--text); }
 .fs-chart-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: var(--control-sm); }
 .fs-chart-title { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text); }
@@ -210,7 +197,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
   .fs-chart.is-loading .fs-chart-svg { transition: none; }
 }
 
-/* ── Segmented control ── */
 .fs-seg { display: inline-flex; box-sizing: border-box; height: var(--control-md); border: 1px solid var(--border-control); border-radius: var(--radius); background: var(--surface); overflow: hidden; vertical-align: middle; }
 .fs-seg-sm { height: var(--control-sm); }
 .fs-seg-item { display: inline-flex; align-items: center; gap: 6px; height: 100%; padding: 0 10px; border: 0; border-left: 1px solid var(--border-control); background: none; color: var(--text-muted); font: inherit; font-size: 13px; line-height: 20px; font-weight: 500; white-space: nowrap; cursor: pointer; }
@@ -223,7 +209,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-seg-item:disabled { color: var(--text-disabled); cursor: not-allowed; }
 .fs-seg-count { color: var(--text-muted); font-size: 11px; line-height: 16px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
-/* ── Span bar ── */
 .fs-span { position: relative; display: flex; align-items: center; gap: 6px; box-sizing: border-box; width: 100%; height: var(--row-list); min-width: 2px; padding: 0 6px 0 4px; border: 0; border-left: 3px solid var(--fs-span-c); border-radius: var(--radius); background: color-mix(in srgb, var(--fs-span-c) 18%, var(--surface)); color: var(--text); font: inherit; font-size: 12px; line-height: 16px; text-align: left; white-space: nowrap; overflow: hidden; cursor: pointer; }
 .fs-span:hover, .fs-span[data-preview~="hover"] { box-shadow: inset 0 0 0 1px var(--border-control); }
 .fs-span-bare { padding: 0; }
@@ -243,10 +228,8 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-span.is-selected { z-index: 2; outline: 2px solid var(--link); outline-offset: 1px; }
 .fs-span:focus-visible, .fs-span[data-preview~="focus"] { z-index: 3; outline: 2px solid var(--focus); outline-offset: 1px; }
 
-/* ── Approximate label ── */
 .fs-approx { display: inline-flex; align-items: center; gap: 2px; box-sizing: border-box; height: 18px; padding: 0 4px; border: 1px dashed var(--border-control); border-radius: var(--radius); color: var(--text-muted); font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; vertical-align: middle; cursor: help; }
 
-/* ── Service legend ── */
 .fs-svclegend { display: flex; flex-wrap: wrap; gap: 2px var(--space-1); margin: 0; padding: 0; list-style: none; }
 .fs-svclegend-item { display: inline-flex; align-items: center; gap: 6px; height: var(--control-sm); padding: 0 6px; border: 0; border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .fs-svclegend-item:hover, .fs-svclegend-item[data-preview~="hover"] { background: var(--hover); }
@@ -257,7 +240,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-svclegend.has-active .fs-svclegend-item:not(.is-active) { color: var(--text-muted); font-weight: 400; }
 .fs-svclegend.has-active .fs-svclegend-item:not(.is-active) .fs-svclegend-dot { box-shadow: inset 0 0 0 8px var(--surface), 0 0 0 1px var(--border-control); }
 
-/* ── Attribute list ── */
 .fs-attrs { display: flex; flex-direction: column; gap: var(--space-2); }
 .fs-attrs-bar { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4); }
 .fs-attrs-search { flex: 1; min-width: 0; }
@@ -280,7 +262,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-attrs-raw { margin: 0 var(--space-4); padding: var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius); background: var(--page); color: var(--text); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre; overflow: auto; max-height: 420px; }
 .fs-attrs-raw:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 
-/* ── Stack trace ── */
 .fs-exc { display: flex; flex-direction: column; gap: var(--space-1); }
 .fs-exc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); }
 .fs-exc-tools { display: flex; align-items: center; gap: 2px; flex: none; }
@@ -298,7 +279,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-exc-more:hover { background: var(--hover); }
 .fs-exc-more:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
 
-/* ── Checkbox ── */
 .fs-check { position: relative; display: flex; align-items: center; gap: var(--space-2); min-height: 26px; color: var(--text); font-size: 12px; line-height: 16px; cursor: pointer; }
 .fs-check-input { position: absolute; opacity: 0; width: 14px; height: 14px; margin: 0; cursor: pointer; }
 .fs-check-box { flex: none; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 14px; height: 14px; border: 1px solid var(--border-control); border-radius: 3px; background: var(--surface); color: transparent; }
@@ -309,7 +289,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-check.is-disabled .fs-check-box { background: var(--page); border-color: var(--border); }
 .fs-check-label { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--space-2); }
 
-/* ── Filter list ── */
 .fs-filters { flex: none; box-sizing: border-box; display: flex; flex-direction: column; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .fs-filters.is-collapsed { width: 40px; align-items: center; gap: var(--space-1); padding: var(--space-1) 0; overflow: visible; }
 .fs-filters-active { min-width: 16px; padding: 0 4px; border-radius: var(--radius); background: var(--selected); color: var(--text); font-size: 11px; line-height: 16px; font-weight: 600; text-align: center; font-variant-numeric: tabular-nums; }
@@ -331,7 +310,6 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-filters-more { margin: 2px 0 0 22px; padding: 0; border: 0; background: none; color: var(--link); font: inherit; font-size: 12px; line-height: 16px; cursor: pointer; }
 .fs-filters-more:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
-/* ── Volume chart ── */
 .fs-vol { margin: 0; }
 .fs-vol-head { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-2); }
 .fs-vol-title { color: var(--text); font-size: 13px; line-height: 20px; font-weight: 600; }
@@ -357,13 +335,11 @@ body { margin: 0; font-family: var(--font-sans); font-size: 13px; line-height: 2
 .fs-vol-x span { position: absolute; white-space: nowrap; }
 .fs-vol .fs-chart-tip { top: 0; z-index: 5; }
 
-/* ── Line chart: markers and selection actions ── */
 .fs-marker line { stroke: var(--text-muted); stroke-width: 1; stroke-dasharray: 3 3; shape-rendering: crispEdges; }
 .fs-marker text { fill: var(--text-muted); font-size: 11px; font-family: var(--font-mono); }
 .fs-chart-selbar { display: flex; align-items: center; gap: 2px; padding: 0 0 0 var(--space-2); border-radius: var(--radius); background: var(--selected); white-space: nowrap; }
 .fs-chart-selbar-time { margin-right: var(--space-1); color: var(--text); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
 
-/* ── Sparkline ── */
 .fs-spark { display: inline-block; flex: none; overflow: visible; vertical-align: middle; }
 .fs-spark path { fill: none; stroke: var(--text-muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
 .fs-spark.is-error path { stroke: var(--status-error); stroke-width: 1.75; }

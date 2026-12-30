@@ -17,22 +17,18 @@ import (
 var validTraceID = regexp.MustCompile(`^[0-9a-fA-F]{16,32}$`)
 
 type Span struct {
-	ID         string    `json:"id"`
-	ParentID   string    `json:"parentId"`
-	Service    string    `json:"service"`
-	Name       string    `json:"name"`
-	Start      time.Time `json:"start"`
-	OffsetUs   int64     `json:"offsetUs"` // from the start of the trace
-	DurationUs int64     `json:"durationUs"`
-	Error      bool      `json:"error"`
-	// ErrorStart is set on a failed span without a failed child: the error
-	// started here, and the spans above only passed it on.
-	ErrorStart bool `json:"errorStart"`
-	// Kind is server, client, producer, consumer or internal.
-	Kind          string `json:"kind"`
-	Status        string `json:"status"` // OK, Error or Unset
-	StatusMessage string `json:"statusMessage"`
-	// MissingParent is set when the span names a parent that is not stored.
+	ID            string            `json:"id"`
+	ParentID      string            `json:"parentId"`
+	Service       string            `json:"service"`
+	Name          string            `json:"name"`
+	Start         time.Time         `json:"start"`
+	OffsetUs      int64             `json:"offsetUs"`
+	DurationUs    int64             `json:"durationUs"`
+	Error         bool              `json:"error"`
+	ErrorStart    bool              `json:"errorStart"`
+	Kind          string            `json:"kind"`
+	Status        string            `json:"status"`
+	StatusMessage string            `json:"statusMessage"`
 	MissingParent bool              `json:"missingParent"`
 	Attributes    map[string]string `json:"attributes"`
 	Resource      map[string]string `json:"resource"`
@@ -40,37 +36,32 @@ type Span struct {
 	Links         []Link            `json:"links"`
 }
 
-// Event is something that happened during a span, such as an exception.
 type Event struct {
 	Name       string            `json:"name"`
 	Time       time.Time         `json:"time"`
 	Attributes map[string]string `json:"attributes"`
 }
 
-// Link points to a related span, usually in another trace.
 type Link struct {
 	TraceID string `json:"traceId"`
 	SpanID  string `json:"spanId"`
 }
 
 type Trace struct {
-	ID         string    `json:"id"`
-	Service    string    `json:"service"`
-	Name       string    `json:"name"`
-	Start      time.Time `json:"start"`
-	DurationUs int64     `json:"durationUs"`
-	SpanCount  int       `json:"spanCount"`
-	ErrorCount int       `json:"errorCount"`
-	// Environment is where the first span ran.
-	Environment string `json:"environment"`
-	Spans       []Span `json:"spans,omitempty"`
+	ID          string    `json:"id"`
+	Service     string    `json:"service"`
+	Name        string    `json:"name"`
+	Start       time.Time `json:"start"`
+	DurationUs  int64     `json:"durationUs"`
+	SpanCount   int       `json:"spanCount"`
+	ErrorCount  int       `json:"errorCount"`
+	Environment string    `json:"environment"`
+	Spans       []Span    `json:"spans,omitempty"`
 }
 
-// windows returns when each service was active during the trace.
 func (t Trace) windows() map[string]timeRange {
 	out := map[string]timeRange{}
 	for _, sp := range t.Spans {
-		// Jaeger times are truncated to microseconds, so round the end up.
 		end := sp.Start.Add(time.Duration(sp.DurationUs+1) * time.Microsecond)
 		w, ok := out[sp.Service]
 		if !ok {
@@ -182,7 +173,6 @@ func (j jaegerTrace) toTrace(environment []string) Trace {
 		sp.OffsetUs = sp.Start.Sub(t.Start).Microseconds()
 		sp.ErrorStart = sp.Error && !failedChild[sp.ID]
 		sp.MissingParent = sp.ParentID != "" && !ids[sp.ParentID]
-		// The earliest span without a known parent names the trace.
 		if t.Name == "" && !ids[sp.ParentID] {
 			t.Name, t.Service = sp.Name, sp.Service
 			t.Environment = firstField(sp.Resource, environment)
@@ -191,12 +181,8 @@ func (j jaegerTrace) toTrace(environment []string) Trace {
 	return t
 }
 
-// setStatus moves the fields that Jaeger keeps among the attributes to their
-// own place.
 func (sp *Span) setStatus() {
 	a := sp.Attributes
-	// VictoriaTraces sets error="unset" on spans without a status, so the
-	// presence of the attribute says nothing.
 	sp.Error = a["error"] == "true" || strings.EqualFold(a["otel.status_code"], "error")
 	sp.Status = "Unset"
 	if sp.Error {
@@ -227,8 +213,6 @@ func (s *Server) parseJaeger(body []byte) ([]Trace, error) {
 	return traces, nil
 }
 
-// getTrace returns a trace with its logs. A failing log backend does not hide
-// the trace itself.
 func (s *Server) getTrace(r *http.Request) (any, error) {
 	t, err := s.loadTrace(r)
 	if err != nil {

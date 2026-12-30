@@ -18,7 +18,7 @@ func TestLevels(t *testing.T) {
 		{"FATAL", "", "fatal"}, {"critical", "", "fatal"}, {"ERR", "", "error"}, {"Warning", "", "warn"}, {"notice", "", "info"},
 		{"TRACE", "", "trace"}, {"DEBUG2", "", "debug"},
 		{"", "21", "fatal"}, {"", "17", "error"}, {"", "12", "info"}, {"", "1", "trace"}, {"", "0", ""}, {"", "x", ""},
-		{"info", "17", "info"}, // the text wins
+		{"info", "17", "info"},
 	} {
 		if got := s.level(map[string]string{"severity_text": tc.level, "severity_number": tc.number}); got != tc.want {
 			t.Errorf("level %q number %q: got %q, want %q", tc.level, tc.number, got, tc.want)
@@ -36,7 +36,6 @@ func TestLogResource(t *testing.T) {
 }
 
 func TestTraceDetails(t *testing.T) {
-	// The root passed on an error from its child, and a third span lost its parent.
 	body := `{"data":[{"traceID":"t1","processes":{"p1":{"serviceName":"web","tags":[{"key":"deployment.environment.name","value":"prod"}]}},"spans":[
 		{"traceID":"t1","spanID":"a","operationName":"root","processID":"p1","startTime":1000,"duration":900,"tags":[{"key":"error","value":"true"},{"key":"span.kind","value":"server"}]},
 		{"traceID":"t1","spanID":"b","operationName":"child","processID":"p1","startTime":1100,"duration":100,
@@ -73,8 +72,6 @@ func TestTraceDetails(t *testing.T) {
 	}
 }
 
-// TestServices checks that a service is listed once per environment, with the
-// signals merged, even when each backend uses other field names.
 func TestServices(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.FormValue("query")
@@ -145,8 +142,6 @@ func TestServices(t *testing.T) {
 	}
 }
 
-// TestRateQueries guards against rate(), which counts a release twice: the
-// series of the old and the new version both count as if they ran all along.
 func TestRateQueries(t *testing.T) {
 	var mu sync.Mutex
 	var queries []string

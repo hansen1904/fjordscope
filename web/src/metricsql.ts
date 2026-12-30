@@ -11,7 +11,6 @@ const BASIC: Aggregation[] = [
   { id: "min", label: "Minimum" },
 ];
 
-/** The first one is the default. */
 export const AGGREGATIONS: Record<Metric["type"], Aggregation[]> = {
   histogram: [
     { id: "p95", label: "p95" },
@@ -29,7 +28,6 @@ const str = (s: string) => JSON.stringify(s);
 const name = (s: string) => (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(s) ? s : str(s));
 const escapeRegex = (s: string) => s.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&");
 
-/** Limits a query to one environment, whichever of the labels holds its name. */
 export type Environment = { labels: string[]; value: string };
 
 export function selector(metric: string, filters: Filter[], env?: Environment): string {
@@ -50,7 +48,6 @@ export function selector(metric: string, filters: Filter[], env?: Environment): 
   return `${plain ? metric : ""}${all ? `{${all}}` : ""}`;
 }
 
-/** Builds a MetricsQL query. The rate window follows the zoom level. */
 export function buildQuery(metric: Metric, agg: string, by: string[], filters: Filter[], range: number, env?: Environment): string {
   const w = `[${Math.max(60, Math.ceil(range / 120))}s]`;
   const group = (extra: string[] = []) => {

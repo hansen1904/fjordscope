@@ -3,12 +3,10 @@ import { VolumeChart, type VolumeSeries } from "./ds";
 import { clock, dateTime } from "./format";
 import { useTime, zoomTo } from "./time";
 
-/** Counts over time, with problems in colour and everything else in grey. */
 export function Volume({ signal, data, cursor, loading }: { signal: "logs" | "spans"; data?: Histogram; cursor: number | null; loading: boolean }) {
   const { start, end } = useTime();
   if (!data) return <div className="volume-wait" />;
   const { step } = data;
-  // The database skips empty buckets, but the time axis needs every one.
   const counts = new Map(data.buckets.map((b) => [b.t, b.counts]));
   const first = Math.min(Math.floor(start / step) * step, ...counts.keys());
   const times: number[] = [];
@@ -30,7 +28,6 @@ export function Volume({ signal, data, cursor, loading }: { signal: "logs" | "sp
     series.push({ name: "No error", values: sum("ok"), tone: "neutral" });
     if (some("error")) series.push({ name: "Error", values: sum("error"), tone: "error" });
   }
-  // A filter can leave only problems. Then there is no grey part to explain.
   if (series.length > 1 && series[0]!.values.every((v) => !v)) series.shift();
   const span = end - start;
   const label = (ms: number) => {
