@@ -9,13 +9,11 @@ import { Dot, icon } from "./ui";
 export type Zoom = [number, number];
 type Props = {
   tree: Tree;
-  /** Length of the trace in microseconds. */
   total: number;
   zoom: Zoom | null;
   onZoom: (z: Zoom) => void;
   selected?: Span;
   onSelect: (s: Span) => void;
-  /** Spans to highlight, or null when nothing is searched for. */
   matches: Set<string> | null;
 };
 
@@ -31,7 +29,6 @@ function useWidth() {
   return [ref, width] as const;
 }
 
-/** Drag sideways to zoom. A short press stays a click on the span below it. */
 function useDragZoom(area: React.RefObject<HTMLDivElement | null>, [a, b]: Zoom, onZoom: (z: Zoom) => void) {
   const from = useRef<number | null>(null);
   const [drag, setDrag] = useState<Zoom | null>(null);
@@ -112,7 +109,6 @@ export function FlameGraph(props: Props) {
   const { drag, handlers } = useDragZoom(ref, range, onZoom);
   const px = width / (b - a);
   const parts = useMemo(() => {
-    // Repeated calls become separate bars once each is wide enough to point at.
     const split = (g: Entry) => ((g.endUs - g.startUs) * px) / g.spans.length > 24;
     return [tree.roots, tree.missing].map((entries) => flameRows(entries, split));
   }, [tree, px]);
@@ -240,7 +236,6 @@ function WaterfallRow({ entry, depth, open, onToggle, range: [a, b], width, char
   const fits = w > 70;
   let label: ReactNode = null;
   if (visible && !fits) {
-    // Beside the bar, on the side that has room.
     const style: CSSProperties = left + w + 70 < width ? { left: left + w + 4 } : { right: width - left + 4 };
     label = (
       <span className="wf-time" style={style}>

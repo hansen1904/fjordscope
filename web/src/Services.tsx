@@ -35,13 +35,11 @@ function compare(sort: Sort) {
   };
 }
 
-/** "last 15 minutes, from 0.2% to 30%" for people who can't see the line. */
 function trendText(what: string, values: (number | null)[], format: (v: number) => string) {
   const known = values.filter((v) => v !== null);
   return known.length ? `${what} over time, from ${format(known[0]!)} to ${format(known.at(-1)!)}` : `${what} over time, no data`;
 }
 
-/** Log-only sources by namespace, then name. Those without one come last. */
 function byNamespace(a: Service, b: Service) {
   if (!a.namespace !== !b.namespace) return a.namespace ? -1 : 1;
   return a.namespace.localeCompare(b.namespace) || a.name.localeCompare(b.name) || a.environment.localeCompare(b.environment);
@@ -49,7 +47,6 @@ function byNamespace(a: Service, b: Service) {
 
 const COLLAPSED = "fjordscope.service-filters";
 const TITLES: Record<Key, string> = { env: "env", namespace: "namespace", health: "health", signal: "signal", service: "service" };
-/** Shown instead of the value. By key, as a namespace can also be called metrics. */
 const LABELS: Record<Key, Record<string, string>> = {
   env: { "not-set": "not set" },
   namespace: { none: "not set" },
@@ -60,12 +57,10 @@ const LABELS: Record<Key, Record<string, string>> = {
 const HINTS: Partial<Record<Key, string>> = { env: "One at a time, for every page", health: "Based on the error rate" };
 const TONES: Record<string, "error" | "warn"> = { critical: "error", warning: "warn" };
 const worstFirst = <T extends { value: string }>(values: T[]) => values.toSorted((a, b) => HEALTH.findIndex((h) => h === a.value) - HEALTH.findIndex((h) => h === b.value));
-/** The filters shown for each tab. Sources with only logs have no health or signals to choose from. */
 const GROUPS: Record<"services" | "logs", Key[]> = { services: ["env", "health", "signal", "namespace"], logs: ["env", "namespace"] };
 
 export function ServiceList() {
   const time = useTime();
-  // Every environment, so the env filter can count them all.
   const { data, error } = useApi<{ services: Service[]; warnings: string[] }>(`/api/services?start=${time.start}&end=${time.end}`);
   const { names } = useNames();
   const { params } = useRoute();
@@ -79,7 +74,6 @@ export function ServiceList() {
   const found = (t: string) => kind(t).filter((s) => matches(s, query));
   const rows = found("services").sort(compare(sort));
   const distinct = (list: Service[]) => new Set(list.map((s) => s.name)).size;
-  // A service counts once, under its worst environment.
   const critical = new Set(rows.filter((s) => health(s.errorRatio) === "critical").map((s) => s.name));
   const warning = new Set(rows.filter((s) => health(s.errorRatio) === "warning" && !critical.has(s.name)).map((s) => s.name));
   if (data && names && !names.services.length && !data.warnings.length) {
@@ -97,7 +91,6 @@ export function ServiceList() {
   const groups: FilterGroup[] = GROUPS[tab].map((key) => {
     const chosen = query.terms.filter((t) => t.key === key && !t.exclude).map((t) => t.value);
     const counts = facetCounts(kind(tab), query, key);
-    // Keep chosen values visible, even when nothing matches them any more.
     const gone = chosen.filter((c) => !counts.some((v) => v.value === c)).map((value) => ({ value, count: 0 }));
     return {
       key,
@@ -267,7 +260,6 @@ function LogSources({ rows, clear, loaded }: { rows: Service[]; clear: ReactNode
   );
 }
 
-/** The values that always exist, whether or not any row has them now. */
 const FIXED: Partial<Record<Key, string[]>> = { health: [...HEALTH], signal: ["metrics", "traces", "logs"] };
 const KEY_HINTS: Record<Key, string> = {
   env: "environment, for every page",
@@ -277,11 +269,6 @@ const KEY_HINTS: Record<Key, string> = {
   service: "exact name",
 };
 
-/**
- * The search box. Finished terms show as boxes, so a typo shows at once:
- * a term with an unknown value is marked. The environment shows as an env:
- * box, though it lives in its own place in the URL, shared by every page.
- */
 function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; rows: Service[]; known: Service[] }) {
   const [text, setText] = useState(() => (rest.split(" ").filter((t) => t && !termOf(t)).join(" ")));
   const [open, setOpen] = useState(false);
@@ -294,8 +281,6 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
   const suggestions = open ? suggest(typing, rows, parseQuery(joinEnvironment(env, rest))) : [];
   const listId = "service-suggestions";
 
-  // Follow changes made elsewhere, such as a click on a filter, but keep what
-  // is being typed while the URL still has it.
   useEffect(() => {
     setText((t) => {
       const last = /\s$/.test(t) ? null : t.split(/\s+/).at(-1);
@@ -304,17 +289,14 @@ function ServiceSearch({ env, rest, rows, known }: { env: string; rest: string; 
     });
   }, [rest]);
 
-  /** The URL as it is now, with the boxes it holds beside what is typed. */
   const now = () => {
     const p = currentParams();
     const [e, r] = [p.get("env") ?? "", p.get("q") ?? ""];
     return { env: e, rest: tokens(r), boxes: tokens(joinEnvironment(e, r)).filter((t) => termOf(t) && !typed.includes(t)) };
   };
-  /** Puts the boxes and the text into the URL. A finished env: term sets the environment. */
   const apply = (next: string, finished: string[] = []) => {
     const all = [...now().boxes.filter((b) => termOf(b)?.key !== "env" || termOf(b)?.exclude), ...finished];
     const envTerm = finished.map(termOf).filter((t) => t?.key === "env" && !t.exclude).at(-1);
-    // A word filters as it is typed. A term waits until it is finished.
     const unfinished = /\s$/.test(next) ? "" : (tokens(next).at(-1) ?? "");
     const live = tokens(next).filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude) && !(t === unfinished && t.includes(":")));
     const q = [...new Set([...all.filter((t) => !(termOf(t)?.key === "env" && !termOf(t)?.exclude)), ...live])].join(" ");

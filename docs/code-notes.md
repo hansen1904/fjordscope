@@ -1,0 +1,69 @@
+# Code notes
+
+The code has no comments. These are the reasons behind it that names can't
+carry.
+
+## Reading the databases
+
+- VictoriaTraces also stores index entries among the spans. They have no name,
+  which is how the explorer leaves them out.
+- VictoriaTraces sets `error="unset"` on spans without a status, so the
+  attribute being there says nothing.
+- Jaeger times are cut to whole microseconds, so the end of a service's window
+  is rounded up.
+- The logs backend rounds the start of a range down to a whole step. One large
+  bucket would count entries from before the range, so the explorer adds up the
+  histogram's buckets instead.
+- The database skips empty buckets, and the UI adds them back for the time axis.
+- Request counts use `increase`, not `rate`. `rate` counts a series that started
+  inside the window as if it ran all along, so a new release counts twice.
+- Quantiles can't be added up. When a service has several label groups, the
+  slowest one is shown.
+- The stored data doesn't say what type a metric is. It is guessed from the
+  Prometheus naming conventions.
+
+## Services, logs and traces
+
+- A service is instrumented when it sends traces, request metrics or logs from
+  an OpenTelemetry SDK. Only those get a colour, as the others never appear in
+  charts.
+- A log without a trace ID is matched to a trace on service and time, and marked
+  as approximate. The time has a margin, because clocks differ and logs can be
+  written late. Entries that don't say which environment they are from are
+  included.
+- The end of a time range is exclusive and the start inclusive. When showing the
+  logs around an entry, the entry itself comes first in the second half.
+- An error started in the failed span that has no failed child. The spans above
+  only passed it on.
+- New traces can't be searched right away, so the trace page retries for about
+  45 seconds.
+- Some services, such as scheduled jobs, only have internal spans. Their
+  operations are listed from those.
+
+## The server
+
+- `/healthz` doesn't contact the databases, so a slow database never gets
+  Fjordscope restarted.
+- Unknown keys in the configuration are errors, so that a typo doesn't silently
+  fall back to a default.
+- An unexpected answer from a database is only logged. The UI shows messages
+  that are known to be safe.
+
+## The UI
+
+- Orange, amber and red are never given to a service, because they read as
+  problems.
+- Colours follow the name and not the rank, so they stay put while values change.
+- A chosen filter value stays visible when nothing matches it any more.
+- Floating parts render inside the nearest element with `data-theme`, so a menu
+  in a dark region stays dark.
+
+## Tests and workflows
+
+- The browser tests use a fake API typed with the types of the UI, so the two
+  can't drift apart. The Go tests cover what the real API returns.
+- Actions are pinned to a commit, because a tag can be moved to other code.
+- Pull requests run code from strangers, so the token in the Test workflow can
+  only read.
+- vmauth has no authentication in the demo, so its ports are published on
+  localhost only.

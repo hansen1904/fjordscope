@@ -1,4 +1,3 @@
-// Package web embeds the built frontend.
 package web
 
 import (
@@ -10,7 +9,6 @@ import (
 //go:embed all:dist
 var dist embed.FS
 
-// Handler serves the UI. The UI uses hash routes, so no fallback is needed.
 func Handler() http.Handler {
 	files, err := fs.Sub(dist, "dist")
 	if err != nil {

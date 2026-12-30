@@ -13,7 +13,6 @@ import (
 
 const traceID = "0af7651916cd43dd8448eb211c80319c"
 
-// fakeBackend serves one trace: web calls pay and stock. stock logs without a trace ID.
 func fakeBackend(t *testing.T, logsFail bool) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -109,11 +108,11 @@ func TestErrors(t *testing.T) {
 		"/api/explore/logs/list?start=2&end=1":        400,
 		"/api/explore/logs/list?start=1&end=9999999":  400,
 		"/api/logs/context?time=yesterday&f=a=b":      400,
-		"/api/logs/context?time=2026-01-31T12:00:00Z": 400, // nothing to match
+		"/api/logs/context?time=2026-01-31T12:00:00Z": 400,
 		"/api/explore/logs/list?f=novalue":            400,
 		"/api/explore/nope/list":                      404,
 		"/api/services/a/resources?start=x":           400,
-		"/api/services/a/metrics":                     404, // not configured
+		"/api/services/a/metrics":                     404,
 		"/api/nope":                                   404,
 	} {
 		var got traceResponse

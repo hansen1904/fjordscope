@@ -2,7 +2,6 @@ import { useSyncExternalStore } from "react";
 
 export type Route = { path: string[]; params: URLSearchParams };
 
-/** Parameters that follow the user from page to page. */
 const GLOBAL = ["env", "range", "from", "to", "live", "tz"];
 
 const subscribe = (fn: () => void) => {
@@ -30,13 +29,8 @@ function safeDecode(s: string): string {
 const build = (path: string[], q: URLSearchParams) =>
   `#/${path.map(encodeURIComponent).join("/")}${q.size ? `?${q}` : ""}`;
 
-/**
- * The parameters as they are right now. A component sees a change only once
- * the browser reports it, so handlers that run in quick succession read this.
- */
 export const currentParams = () => parse(location.hash).params;
 
-/** Link to another page. The environment and time range are kept, unless params sets them. */
 export function href(path: string[], params: Record<string, string | string[]> = {}): string {
   const current = parse(location.hash).params;
   const q = new URLSearchParams();
@@ -45,10 +39,6 @@ export function href(path: string[], params: Record<string, string | string[]> =
   return build(path, q);
 }
 
-/**
- * Changes parameters on the current page; null removes one. Use replace for
- * changes that should not add a step to the browser history.
- */
 export function setParams(patch: Record<string, string | string[] | null>, replace = false) {
   const { path, params } = parse(location.hash);
   for (const [k, v] of Object.entries(patch)) {

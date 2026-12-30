@@ -3,7 +3,6 @@ import { test } from "node:test";
 import { dayMonth, hhmm, hhmmss, sameDay, setDisplayZone, zoneLabel } from "./ds/zone.ts";
 import { clock, dateTime } from "./format.ts";
 
-// 22 Dec 2026, 23:30:05 UTC, which is already 23 Dec in Copenhagen.
 const LATE = Date.UTC(2026, 11, 22, 23, 30, 5);
 
 test("times follow the chosen zone", () => {

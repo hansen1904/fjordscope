@@ -1,10 +1,5 @@
 import type { Span } from "./api";
 
-/**
- * One row of a trace: a span with its children, or several identical spans in a
- * row, such as the same query sent once per item. The children of such a group
- * are its spans, one by one.
- */
 export type Entry = { id: string; spans: Span[]; startUs: number; endUs: number; children: Entry[]; size: number; error: boolean };
 
 const GROUP_FROM = 3;
@@ -46,7 +41,6 @@ function groupSiblings(entries: Entry[]): Entry[] {
   return out;
 }
 
-/** Spans whose parent is not stored are kept apart, because their place in the trace is unknown. */
 export type Tree = { roots: Entry[]; missing: Entry[]; order: Span[] };
 
 export function buildTree(spans: Span[]): Tree {
@@ -70,11 +64,10 @@ export function buildTree(spans: Span[]): Tree {
   const missing = spans.filter((s) => s.missingParent);
   for (const s of [...roots, ...missing]) if (!seen.has(s.id)) visit(s);
   for (const s of spans) {
-    if (seen.has(s.id)) continue; // broken data: spans that are each other's parent
+    if (seen.has(s.id)) continue;
     missing.push(s);
     visit(s);
   }
-  // Children come after their parent, so going backwards builds them first.
   const entries = new Map<string, Entry>();
   for (const span of order.toReversed()) {
     entries.set(span.id, single(span, groupSiblings(kids.get(span.id)!.map((c) => entries.get(c.id)!))));
@@ -85,10 +78,6 @@ export function buildTree(spans: Span[]): Tree {
 
 export type Placed = { entry: Entry; row: number };
 
-/**
- * Gives each entry a flame graph row below its parent, moving it further down
- * when it would overlap something that ran in parallel.
- */
 export function flameRows(entries: Entry[], split: (group: Entry) => boolean): Placed[] {
   const rows: Entry[][] = [];
   const out: Placed[] = [];
@@ -125,7 +114,6 @@ export function treeRows(entries: Entry[], collapsed: Set<string>): TreeRow[] {
 
 const LARGE = 40;
 
-/** Large traces start with the parts that went well folded away. Groups always start folded. */
 export function startCollapsed(entries: Entry[], total: number): Set<string> {
   const out = new Set<string>();
   for (const { entry, depth } of treeRows(entries, out)) {
@@ -134,7 +122,6 @@ export function startCollapsed(entries: Entry[], total: number): Set<string> {
   return out;
 }
 
-/** The entries around a span, outermost first. */
 export function ancestors(entries: Entry[], spanId: string): string[] {
   const parents = new Map<string, string>();
   for (const { entry } of treeRows(entries, new Set())) for (const c of entry.children) parents.set(c.id, entry.id);
@@ -144,15 +131,10 @@ export function ancestors(entries: Entry[], spanId: string): string[] {
 }
 
 const ADDRESS = ["peer.service", "server.address", "net.peer.name"];
-/** What an outgoing span called, when the called side sent no spans of its own. */
 export const peerOf = (s: Span) => ADDRESS.map((k) => s.attributes[k]).find(Boolean) ?? "";
 
 export type ServiceTime = { service: string; external?: string; spans: number; started: number; passed: number; selfUs: number };
 
-/**
- * Time spent in each service itself, leaving out time covered by child spans.
- * Calls to something outside the trace are also listed below the service.
- */
 export function serviceTimes(spans: Span[]): ServiceTime[] {
   const children = Map.groupBy(spans, (s) => s.parentId);
   const rows = new Map<string, ServiceTime>();
@@ -187,7 +169,6 @@ export function serviceTimes(spans: Span[]): ServiceTime[] {
   return all.filter((r) => !r.external).flatMap((r) => [r, ...all.filter((e) => e.external && e.service === r.service)]);
 }
 
-/** Round time marks for an axis from a to b, in microseconds. */
 export function timeTicks(a: number, b: number, most: number): number[] {
   const raw = (b - a) / Math.max(1, most);
   const p = 10 ** Math.floor(Math.log10(Math.max(1, raw)));

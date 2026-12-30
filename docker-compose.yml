@@ -1,5 +1,3 @@
-# Demo stack: the three databases behind vmauth, a traffic generator and Fjordscope.
-# vmauth has no authentication here, so ports are published on localhost only.
 services:
   victoriametrics:
     image: victoriametrics/victoria-metrics:v1.158.0
@@ -9,7 +7,6 @@ services:
     command: ["-retentionPeriod=1d"]
   victoriatraces:
     image: victoriametrics/victoria-traces:v0.13.0
-    # The service graph feeds the service map. It is experimental in VictoriaTraces.
     command: ["-retentionPeriod=1d", "-servicegraph.enableTask=true"]
   vmauth:
     image: victoriametrics/vmauth:v1.158.0

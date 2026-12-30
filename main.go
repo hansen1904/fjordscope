@@ -1,4 +1,3 @@
-// Command fjordscope serves the Fjordscope UI and API.
 package main
 
 import (
@@ -42,8 +41,6 @@ func main() {
 	}
 }
 
-// newHandler serves the API, the UI and /healthz. /healthz does not contact the
-// databases, so a slow database never gets Fjordscope restarted.
 func newHandler(cfg config.Config) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {

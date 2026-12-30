@@ -11,7 +11,6 @@ import { Card, Notice, Page } from "./ui";
 
 const LIST_LIMIT = 200;
 
-/** Guesses a unit from the metric name, following the Prometheus conventions. */
 function formatter(metric: Metric | undefined, agg: string) {
   if (!metric) return number;
   if (metric.type === "counter" || agg === "count") return (v: number) => `${number(v)}/s`;
@@ -42,7 +41,6 @@ export function MetricsExplorer({ config }: { config: Config }) {
   const labels = useApi<{ labels: string[] }>(metric ? `/api/metrics/labels?${time.query}&metric=${encodeURIComponent(metric.name)}` : null).data?.labels;
   const env = useMemo(() => {
     if (!time.env) return undefined;
-    // Leave out labels that this metric does not have, to keep the query short.
     const known = config.environmentLabels.filter((l) => labels?.includes(l));
     return { labels: known.length ? known : config.environmentLabels, value: time.env === ENV_NOT_SET ? "" : time.env };
   }, [time.env, labels, config]);
@@ -133,7 +131,6 @@ function Builder({ metric, labels, agg, by, filters, query }: BuilderProps) {
             </button>
           </span>
         ))}
-        {/* The key resets the menu after each choice. */}
         <Select key={by.join()} width={150} aria-label="Group by" placeholder={by.length ? "+ label" : "everything"} options={options(labels.filter((l) => !by.includes(l)))} onValueChange={(v) => setParams({ by: [...by, v] })} />
         <span className="muted">where</span>
         {filters.map((f, i) => (
@@ -220,9 +217,7 @@ function Results({ data, title, format, config }: ResultsProps) {
   const serviceSlot = useSlot();
   const rows = useMemo(() => {
     const keyed = data.series.map((s) => ({ ...s, key: JSON.stringify(Object.entries(s.labels).sort()) }));
-    // One line per service takes the colour the service has everywhere else.
     const services = new Set(keyed.map((s) => s.service).filter(Boolean)).size === keyed.length;
-    // Colours go by name, not by rank, so they stay put while values change.
     const order = keyed.map((s) => s.key).sort();
     return keyed.map((s) => {
       const i = order.indexOf(s.key);

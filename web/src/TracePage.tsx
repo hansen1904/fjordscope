@@ -10,8 +10,6 @@ import { buildTree, serviceTimes } from "./trace";
 import { FlameGraph, Waterfall, type Zoom } from "./TraceChart";
 import { Card, CopyButton, Dot, icon, LinkButton, Notice, Page, ServiceName, useKeys } from "./ui";
 
-// New traces are not searchable right away, so a missing trace is retried for
-// about 45 seconds before giving up.
 const RETRY_MS = 5000;
 const RETRIES = 9;
 

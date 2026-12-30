@@ -1,4 +1,3 @@
-// Package config loads the Fjordscope configuration file.
 package config
 
 import (
@@ -18,32 +17,26 @@ type Config struct {
 	Metrics  Metrics  `yaml:"metrics"`
 }
 
-// Backends holds base URLs. An empty URL disables that signal.
 type Backends struct {
 	Metrics string `yaml:"metrics"`
 	Logs    string `yaml:"logs"`
 	Traces  string `yaml:"traces"`
 }
 
-// Fields lists the names a concept may have in stored data, most preferred first.
 type Fields struct {
-	Service []string `yaml:"service"`
-	TraceID []string `yaml:"trace_id"`
-	SpanID  []string `yaml:"span_id"`
-	Level   []string `yaml:"level"`
-	// SeverityNumber is the OpenTelemetry number, used when there is no level.
+	Service        []string `yaml:"service"`
+	TraceID        []string `yaml:"trace_id"`
+	SpanID         []string `yaml:"span_id"`
+	Level          []string `yaml:"level"`
 	SeverityNumber []string `yaml:"severity_number"`
 	Environment    []string `yaml:"environment"`
 	Version        []string `yaml:"version"`
-	// Namespace groups the sources that only send logs, such as Kubernetes workloads.
-	Namespace []string `yaml:"namespace"`
+	Namespace      []string `yaml:"namespace"`
 }
 
 type Metrics struct {
-	// DurationHistogram is the histogram name without the _bucket/_count suffix.
 	DurationHistogram string `yaml:"duration_histogram"`
-	// ErrorFilter is the label filter that selects failed requests.
-	ErrorFilter string `yaml:"error_filter"`
+	ErrorFilter       string `yaml:"error_filter"`
 }
 
 func Default() Config {
@@ -66,8 +59,6 @@ func Default() Config {
 	}
 }
 
-// Load reads a YAML file on top of the defaults. Unknown keys are errors, so
-// that typos do not silently fall back to a default.
 func Load(path string) (Config, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
