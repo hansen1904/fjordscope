@@ -175,11 +175,11 @@ export function ServiceList({ config }: { config: Config }) {
             </TabPanel>
             <TabPanel value="services">
               <div className="card scroll">
-                <Table density="summary" className="services">
+                <Table density="summary" className="services typed">
                   <TableHead>
                     <TableHeaderCell className="grow">Service</TableHeaderCell>
-                    <TableHeaderCell>Type</TableHeaderCell>
-                    <TableHeaderCell>Environment</TableHeaderCell>
+                    <TableHeaderCell className="type-column">Type</TableHeaderCell>
+                    <TableHeaderCell className="env-column">Environment</TableHeaderCell>
                     <TableHeaderCell numeric>Requests</TableHeaderCell>
                     <TableHeaderCell numeric>Error rate</TableHeaderCell>
                     <TableHeaderCell numeric>p95 latency</TableHeaderCell>

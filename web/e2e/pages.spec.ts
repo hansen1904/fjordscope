@@ -290,6 +290,10 @@ test("databases, queues and external APIs are listed, and can be filtered by typ
   await expect(page.getByRole("region", { name: /requests fail/ })).toContainText("12% of payment requests fail in prod");
   for (const name of [/^Service\b.*9/, /^Database.*1/, /^Queue.*1/, /^External API.*1/, /^Unknown host.*1/]) await expect(filters.getByRole("checkbox", { name })).toBeVisible();
 
+  const [list, hint] = await Promise.all([page.locator(".typed"), page.locator("p.hint")].map((l) => l.boundingBox()));
+  expect(hint!.y).toBeGreaterThanOrEqual(list!.y + list!.height);
+  expect(await rows.locator("td").evaluateAll((cells) => cells.filter((c) => c.scrollWidth > c.clientWidth).map((c) => c.textContent))).toEqual([]);
+
   await filters.getByRole("checkbox", { name: /^Database/ }).click();
   await expect(box("type:database")).toBeVisible();
   await expect(rows).toHaveText([/postgresql-main.*Database · postgresql.*prod/]);
