@@ -9,7 +9,7 @@ import {
   Search, X, CircleX, TriangleAlert, Info, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Check, Plus, Copy, Link2,
   Play, Pause, Clock, ArrowUp, ArrowDown, ExternalLink, Activity, ScrollText, Waypoints, Server, Bell,
   LayoutDashboard, Settings, Table2, LoaderCircle, ListFilter, ChartLine, Minus, CircleCheck, Ellipsis, Radio,
-  Network, ArrowRight, OctagonX, Layers, Diamond, Braces, Unlink, WrapText, PanelLeftClose, RefreshCw, Sun, Moon, Monitor, Boxes, Footprints,
+  Network, ArrowRight, OctagonX, Layers, Diamond, Braces, Unlink, WrapText, PanelLeftClose, RefreshCw, Sun, Moon, Monitor, Boxes, Footprints, MousePointerClick,
 } from 'lucide-react';
 
 const cx = (...a: Array<string | false | null | undefined>) => a.filter(Boolean).join(' ');
@@ -18,7 +18,7 @@ export const icons = {
   Search, X, CircleX, TriangleAlert, Info, ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Check, Plus, Copy, Link2,
   Play, Pause, Clock, ArrowUp, ArrowDown, ExternalLink, Activity, ScrollText, Waypoints, Server, Bell,
   LayoutDashboard, Settings, Table2, LoaderCircle, ListFilter, ChartLine, Minus, CircleCheck, Ellipsis, Radio,
-  Network, ArrowRight, OctagonX, Layers, Diamond, Braces, Unlink, WrapText, PanelLeftClose, RefreshCw, Sun, Moon, Monitor, Boxes, Footprints,
+  Network, ArrowRight, OctagonX, Layers, Diamond, Braces, Unlink, WrapText, PanelLeftClose, RefreshCw, Sun, Moon, Monitor, Boxes, Footprints, MousePointerClick,
 };
 
 const ic = (C: any, size = 14) => <C size={size} strokeWidth={1.75} aria-hidden="true" focusable="false" />;

@@ -1,4 +1,4 @@
-import type { Span, Trace, VisitRequest } from "./api";
+import type { PageView, Span, Trace, VisitRequest } from "./api";
 
 export type Group = { page?: VisitRequest; files: VisitRequest[] };
 
@@ -36,6 +36,15 @@ export function visitLength(ms: number): string {
   if (h) return `${h} h${m ? ` ${m} min` : ""}`;
   return `${m} min${s % 60 ? ` ${s % 60} s` : ""}`;
 }
+
+export function pageFacts({ visibleMs, load }: PageView): string[] {
+  return [
+    visibleMs ? `On screen for ${visitLength(visibleMs)}` : "",
+    load?.largestPaintMs ? `main content after ${loadTime(load.largestPaintMs)}` : "",
+    load?.finishedMs ? `fully loaded after ${loadTime(load.finishedMs)}` : "",
+  ].filter(Boolean);
+}
+const loadTime = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 export function micros(time: string): number {
   const [, seconds = "", fraction = ""] = /^([^.Z]+)(?:\.(\d+))?Z$/.exec(time) ?? [];

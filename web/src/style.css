@@ -304,6 +304,12 @@ button.fold:hover { background: var(--selected); color: var(--text); }
 .visit-ms { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .visit-chevron { display: flex; color: var(--text-muted); }
 .visit-list > .visit-files { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 var(--space-3) 4px 148px; color: var(--text-muted); font-size: 12px; }
+.visit-view { display: grid; gap: 2px; padding: 0 var(--space-3) 6px 148px; color: var(--text-muted); font-size: 12px; line-height: 18px; }
+.visit-view ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.visit-view li { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.visit-view svg { flex: none; }
+.visit-click { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit-click b { color: var(--text); font-weight: 600; }
 .visit-gap { display: flex; align-items: center; gap: var(--space-3); height: 26px; padding: 0 var(--space-3); color: var(--text-muted); font-size: 12px; }
 .visit-gap i { width: 24px; height: 26px; background: linear-gradient(var(--border-control), var(--border-control)) center / 1px 100% no-repeat; }
 .visit-trace { padding: var(--space-3); border-block: 1px solid var(--border); }
@@ -317,8 +323,8 @@ button.fold:hover { background: var(--selected); color: var(--text); }
 .visit-link > a { flex: none; margin-left: auto; }
 @container (max-width: 520px) {
   .visit-row { grid-template-columns: 24px minmax(0, 1fr) 48px 60px 14px; gap: var(--space-2); }
-  .visit-time, .visit-row .mini { display: none; }
-  .visit-list > .visit-files { padding-left: 44px; }
+  .visit-time, .visit-when, .visit-row .mini { display: none; }
+  .visit-list > .visit-files, .visit-view { padding-left: 44px; }
 }
 
 @media (max-width: 1150px) {

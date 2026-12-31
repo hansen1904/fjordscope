@@ -3,6 +3,7 @@ package api
 import (
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"path"
@@ -45,6 +46,8 @@ type VisitRequest struct {
 	Error      bool   `json:"error"`
 	Page       bool   `json:"page"`
 
+	View *PageView `json:"view,omitempty"`
+
 	session, environment string
 	start                time.Time
 }
@@ -84,12 +87,14 @@ func prefixed(prefix string, names []string) []string {
 
 func (s *Server) sessionFields() []string { return prefixed("span_attr:", s.cfg.Fields.Session) }
 
+func eitherOf(filters []string) string { return "(" + strings.Join(filters, " or ") + ")" }
+
 func hasField(names []string) string {
 	parts := make([]string, len(names))
 	for i, n := range names {
 		parts[i] = strconv.Quote(n) + ":*"
 	}
-	return "(" + strings.Join(parts, " or ") + ")"
+	return eitherOf(parts)
 }
 
 func (s *Server) visitRequests(r *http.Request, id string) (requests []VisitRequest, tr timeRange, truncated bool, err error) {
@@ -212,6 +217,9 @@ func (s *Server) getVisit(r *http.Request) (any, error) {
 	requests, visit, truncated, err := s.oneVisit(r)
 	if err != nil {
 		return nil, err
+	}
+	if err := s.addPageViews(r.Context(), requests, visit); err != nil {
+		log.Printf("loading what the pages of visit %s reported: %v", visit.ID, err)
 	}
 	return map[string]any{"visit": visit, "requests": requests, "truncated": truncated}, nil
 }

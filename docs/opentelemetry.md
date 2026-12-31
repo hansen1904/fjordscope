@@ -60,6 +60,22 @@ A resource describes *what produced* the data. Span and log attributes describe
   multi-line view.
 - Useful filters: service, environment, version, severity, trace ID (p. 21).
 
+### What pages can report
+
+The Visits page shows what happened on a page when its site sends these log
+events, with the trace and span ID of the request that served the page. A page
+can learn its trace from a `Server-Timing: traceparent;desc="00-…"` header. Ask
+visitors before you collect this.
+
+| Event name | Attributes |
+|---|---|
+| `page.visible` | `page.visible_ms`: time on screen since the last such event |
+| `page.load` | `page.load.first_byte_ms`, `page.load.largest_paint_ms`, `page.load.finished_ms`: counted from when the page was opened |
+| `app.widget.click` | `app.widget.name`: the text of the link or button. `page.click.target`: where a link goes |
+
+`app.widget.click` and `app.widget.name` are OpenTelemetry's own names, still in
+development. It has none for the others that we know of.
+
 ## Metrics
 
 | Instrument | Meaning (p. 23) | Default chart |
@@ -111,6 +127,5 @@ Found by reading the code on 2026-12-20, most important first.
 
 ## Not now
 
-Profiles, real user monitoring and AI summaries. The book covers them, but the
-first two are still experimental (p. 19) and none are needed to follow a problem
-from metric to trace to log.
+Profiles, recordings of the screen or cursor, and AI summaries. None are needed to
+follow a problem from metric to trace to log.

@@ -73,7 +73,9 @@ The demo services log in different ways on purpose:
 - **Visits:** what one visitor opened, page by page across your sites, or drawn as
   one trace. It needs a session ID on the spans of your web servers, in the
   attribute `session.id` unless you map another one. Fjordscope only reads the
-  ID, so your sites decide who gets one and when a visit ends.
+  ID, so your sites decide who gets one and when a visit ends. If your pages also
+  [report time on screen, load times and clicks](docs/opentelemetry.md#what-pages-can-report),
+  those are shown too.
 - **Light and dark theme**, following the system unless you choose one.
 - **Local time or UTC**, chosen in the time range menu. Every time follows it,
   charts included, and shared links keep it.

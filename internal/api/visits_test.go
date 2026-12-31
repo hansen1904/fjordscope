@@ -161,3 +161,59 @@ func TestIsPage(t *testing.T) {
 		}
 	}
 }
+
+func TestPagesReportWhatHappenedOnThem(t *testing.T) {
+	const base = 1_700_000_000
+	page, file := fmt.Sprintf("%032x", 1), fmt.Sprintf("%032x", 2)
+	rows := []map[string]string{visitSpan(base, page, "one", "web", "/", 200), visitSpan(base+1, file, "one", "web", "/a.css", 200)}
+	var forms []string
+	traces := visitBackend(t, rows, &forms).URL
+	var query, filters, end string
+	status := http.StatusOK
+	logs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.ParseForm()
+		query, filters, end = r.Form.Get("query"), r.Form.Get("extra_filters"), r.Form.Get("end")
+		w.WriteHeader(status)
+		for _, f := range []map[string]string{
+			{"event_name": "app.widget.click", "_time": "2023-11-14T22:13:30Z", "trace_id": page, "app.widget.name": "Menu"},
+			{"event_name": "app.widget.click", "_time": "2023-11-14T22:13:25Z", "trace_id": page, "app.widget.name": "Rye", "page.click.target": "/rye"},
+			{"event_name": "page.visible", "trace_id": page, "page.visible_ms": "4000"},
+			{"event_name": "page.visible", "trace_id": page, "page.visible_ms": "2500"},
+			{"event_name": "page.visible", "trace_id": page, "page.visible_ms": "-9"},
+			{"event_name": "page.load", "trace_id": page, "page.load.first_byte_ms": "20", "page.load.finished_ms": "480"},
+		} {
+			b, _ := json.Marshal(f)
+			fmt.Fprintln(w, string(b))
+		}
+	}))
+	t.Cleanup(logs.Close)
+	cfg := config.Default()
+	cfg.Backends = config.Backends{Traces: traces, Logs: logs.URL}
+	read := func() []VisitRequest {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		New(cfg).Handler().ServeHTTP(rec, httptest.NewRequest("GET", fmt.Sprintf("/api/visits/one?start=%d&end=%d", base-10, base+90), nil))
+		var got struct{ Requests []VisitRequest }
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != 200 || len(got.Requests) != 2 {
+			t.Fatalf("got %d %v %s", rec.Code, err, rec.Body)
+		}
+		return got.Requests
+	}
+
+	got := read()
+	v := got[0].View
+	if v == nil || v.VisibleMs != 6500 || v.Load == nil || *v.Load != (PageLoad{20, 0, 480}) || len(v.Clicks) != 2 || v.Clicks[0].Target != "/rye" || v.Clicks[1].Name != "Menu" {
+		t.Errorf("wrong view: %+v", v)
+	}
+	if got[1].View != nil {
+		t.Errorf("a file has no view, got %+v", got[1].View)
+	}
+	if !strings.Contains(query, `"event_name":in("app.widget.click","page.load","page.visible")`) || !strings.Contains(filters, `"trace_id":in("`+page+`")`) || strings.Contains(filters, file) || end != "2023-11-15T02:13:21.05Z" {
+		t.Errorf("wrong query: %s %s %s", query, filters, end)
+	}
+
+	status = http.StatusInternalServerError
+	if got := read(); got[0].View != nil {
+		t.Errorf("want the visit without views when the logs can't be read, got %+v", got[0].View)
+	}
+}
