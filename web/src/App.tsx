@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type Config, useApi } from "./api";
 import { icons } from "./ds";
 import { Explorer } from "./Explorer";
+import { KubernetesPage } from "./KubernetesPage";
 import { MetricsExplorer } from "./MetricsExplorer";
 import { NamesProvider } from "./names";
 import { href, useRoute } from "./route";
@@ -32,6 +33,7 @@ function CurrentPage({ config }: { config: Config }) {
   if (page === "services" && arg) return <ServicePage key={arg} name={arg} config={config} />;
   if (page === "services") return <ServiceList config={config} />;
   if (page === "map" && config.traces) return <ServiceMap />;
+  if (page === "kubernetes" && config.metrics) return <KubernetesPage config={config} />;
   if (page === "metrics" && config.metrics) return <MetricsExplorer config={config} />;
   if (page === "traces" && config.traces) return <Explorer key="spans" signal="spans" config={config} />;
   if (page === "logs" && config.logs) return <Explorer key="logs" signal="logs" config={config} />;
@@ -49,6 +51,7 @@ function Shell({ config }: { config: Config }) {
   const nav = [
     ["services", "Services", icons.Server, true],
     ["map", "Service Map", icons.Network, config.traces],
+    ["kubernetes", "Kubernetes", icons.Boxes, config.metrics],
     ["metrics", "Metrics", icons.ChartLine, config.metrics],
     ["traces", "Traces", icons.Waypoints, config.traces],
     ["logs", "Logs", icons.ScrollText, config.logs],
