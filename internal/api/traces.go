@@ -285,10 +285,24 @@ func (s *Server) getUsual(r *http.Request) (any, error) {
 	return map[string]any{"usual": usual}, err
 }
 
+func (sp Span) namesNoPath() bool {
+	method := firstField(sp.Attributes, []string{"http.request.method", "http.method"})
+	if method == "" {
+		return false
+	}
+	return sp.Name == method || sp.Name == "HTTP "+method || sp.Kind == "client" && !strings.Contains(sp.Name, "/")
+}
+
 func (s *Server) usual(ctx context.Context, spans []Span, env string, before time.Time) ([]Usual, error) {
-	services, names := map[string]bool{}, map[string]bool{}
+	services, names, comparable := map[string]bool{}, map[string]bool{}, map[[3]string]bool{}
 	for _, sp := range spans {
-		services[sp.Service], names[sp.Name] = true, true
+		if sp.namesNoPath() {
+			continue
+		}
+		services[sp.Service], names[sp.Name], comparable[[3]string{sp.Service, sp.Name, sp.Kind}] = true, true, true
+	}
+	if len(comparable) == 0 {
+		return []Usual{}, nil
 	}
 	if env == "" {
 		env = noEnvironment
@@ -313,7 +327,9 @@ func (s *Server) usual(ctx context.Context, spans []Span, env string, before tim
 		if k, ok := spanKinds[kind]; ok {
 			kind = k
 		}
-		out = append(out, Usual{f[spanService], f["name"], kind, int64(ns / 1000)})
+		if comparable[[3]string{f[spanService], f["name"], kind}] {
+			out = append(out, Usual{f[spanService], f["name"], kind, int64(ns / 1000)})
+		}
 	})
 	return out, err
 }

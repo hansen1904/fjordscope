@@ -8,9 +8,9 @@ import { href, setParams, useRoute } from "./route";
 import { useTime } from "./time";
 import { useTrace, useUsual } from "./TracePage";
 import { buildTree, usualDurations } from "./trace";
-import { Waterfall, type Zoom } from "./TraceChart";
+import { useWidth, Waterfall, type Zoom } from "./TraceChart";
 import { CopyButton, icon, LinkButton, Notice, Page, ServiceName, useKeys } from "./ui";
-import { countOthers, countPages, endOf, type Group, groupByPage, isFailed, isServerError, joinVisit, label, requestsOf, visitLength } from "./visit";
+import { countOthers, countPages, endOf, type Group, groupByPage, isFailed, isServerError, joinVisit, label, requestsOf, spread, visitLength } from "./visit";
 
 const at = (time: string) => clock(new Date(time));
 const lengthOf = (v: Visit) => visitLength(Date.parse(v.end) - Date.parse(v.start));
@@ -267,20 +267,24 @@ function VisitBody({ visit, requests, truncated }: VisitResponse) {
   );
 }
 
+const CIRCLES_APART = 28;
+
 function Strip({ visit, pages, picked, onPick }: { visit: Visit; pages: VisitRequest[]; picked: string | null; onPick: (r: VisitRequest) => void }) {
   const slot = useSlot();
   const start = Date.parse(visit.start);
   const total = Math.max(1, Date.parse(visit.end) - start);
+  const [track, width] = useWidth();
+  const lefts = spread(pages.map((p) => ((Date.parse(p.time) - start) / total) * width), width, CIRCLES_APART);
   return (
     <div className="visit-strip" role="group" aria-label="The visit over time">
-      <div className="visit-track">
+      <div className="visit-track" ref={track}>
         {pages.map((p, i) => (
           <button
             key={p.traceId}
             title={`${at(p.time)} ${p.host}${label(p)}`}
             aria-label={`Page ${i + 1}, ${label(p)}`}
             aria-pressed={picked === p.traceId}
-            style={{ left: `${((Date.parse(p.time) - start) / total) * 100}%`, "--c": slotColor(slot(p.service)) } as React.CSSProperties}
+            style={{ left: lefts[i], "--c": slotColor(slot(p.service)) } as React.CSSProperties}
             onClick={() => onPick(p)}
           >
             {i + 1}

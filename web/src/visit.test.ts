@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Trace, VisitRequest } from "./api.ts";
 import { buildTree } from "./trace.ts";
-import { countOthers, groupByPage, joinVisit, micros, visitLength } from "./visit.ts";
+import { countOthers, groupByPage, joinVisit, micros, spread, visitLength } from "./visit.ts";
 
 const at = (ms: number) => new Date(Date.parse("2026-03-10T12:00:00Z") + ms).toISOString();
 const request = (n: number, ms: number, path: string, more: Partial<VisitRequest> = {}): VisitRequest => ({
@@ -50,4 +50,12 @@ test("lengths, times and counts read well", () => {
   assert.equal(micros("2026-03-10T12:00:00.123456789Z") - micros("2026-03-10T12:00:00Z"), 123_456);
   assert.equal(countOthers([request(1, 0, "/a.css")]), "1 file");
   assert.equal(countOthers([request(1, 0, "/a.css"), request(2, 0, "/old", { page: false })]), "2 other requests");
+});
+
+test("circles on the timeline keep apart and stay inside it", () => {
+  assert.deepEqual(spread([0, 2, 200, 300], 300, 28), [0, 28, 200, 300]);
+  assert.deepEqual(spread([0, 290, 295, 300], 300, 28), [0, 244, 272, 300]);
+  assert.deepEqual(spread([0, 0, 0, 40], 60, 28), [0, 20, 40, 60]);
+  assert.deepEqual(spread([0], 300, 28), [0]);
+  assert.deepEqual(spread([], 300, 28), []);
 });

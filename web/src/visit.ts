@@ -43,6 +43,18 @@ export function micros(time: string): number {
 }
 export const endOf = (r: VisitRequest) => Date.parse(r.time) + r.durationUs / 1000;
 
+export function spread(wanted: number[], width: number, apart: number): number[] {
+  const gap = Math.min(apart, width / Math.max(1, wanted.length - 1));
+  const placed: number[] = [];
+  for (const x of wanted) placed.push(Math.max(x, (placed.at(-1) ?? -gap) + gap));
+  let most = width;
+  for (let i = placed.length - 1; i >= 0; i--) {
+    placed[i] = Math.min(placed[i]!, most);
+    most = placed[i]! - gap;
+  }
+  return placed;
+}
+
 const LONG_WAIT_US = 500_000;
 const WAIT_SHARE = 0.08;
 const ALL_WAITS_SHARE = 0.5;
