@@ -1,4 +1,5 @@
 import { expect, FAILED, param, test, VISIT } from "./fake-api";
+import type { Visit, VisitRequest, VisitResponse } from "../src/api";
 
 const rows = ".list tbody tr";
 const panel = ".fs-panel";
@@ -76,4 +77,20 @@ test("the page says what is needed when there are no visits, or a visit is gone"
   await expect(page.locator(".visit-help")).toContainText("session.id");
   await page.goto(`${LIST}&visit=gone`);
   await expect(page.locator(panel)).toContainText("no requests of this visit are stored");
+});
+
+test("circles of pages opened close together don't cover each other", async ({ page }) => {
+  const start = Date.parse("2026-03-10T11:50:00Z");
+  const requests = [0, 100, 3000, 3100, 60_000].map((ms, i): VisitRequest => ({
+    time: new Date(start + ms).toISOString(), traceId: `${i}`.repeat(32), spanId: "a", name: "GET /", service: "storefront", host: "storefront.example.com", method: "GET", path: `/${i}`, status: 200, durationUs: 2000, error: false, page: true,
+  }));
+  const visit: Visit = { id: "close", start: requests[0]!.time, end: requests.at(-1)!.time, environment: "prod", requests: 5, failed: 0, error: false, services: ["storefront"], pages: requests.map((r) => r.host + r.path) };
+  await page.route("**/api/visits/close?*", (route) => route.fulfill({ json: { visit, requests, truncated: false } satisfies VisitResponse }));
+  await page.goto(`${LIST}&visit=close`);
+  const circles = page.locator(".visit-track button");
+  await expect(circles).toHaveCount(5);
+  await expect.poll(async () => {
+    const boxes = await circles.evaluateAll((all) => all.map((b) => b.getBoundingClientRect()).map((b) => [b.left, b.right]));
+    return boxes.every((b, i) => !i || b[0]! >= boxes[i - 1]![1]!);
+  }).toBe(true);
 });

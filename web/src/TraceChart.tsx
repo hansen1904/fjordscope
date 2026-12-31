@@ -21,7 +21,7 @@ type Props = {
   lengthLabel?: string;
 };
 
-function useWidth() {
+export function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   useEffect(() => {

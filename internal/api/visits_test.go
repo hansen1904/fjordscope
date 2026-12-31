@@ -33,7 +33,7 @@ func visitBackend(t *testing.T, rows []map[string]string, forms *[]string) *http
 				return
 			}
 			fmt.Fprintf(w, `{"data":[{"processes":{"p":{"serviceName":"web"}},"spans":[{"traceID":"%s","spanID":"a","operationName":"GET /","processID":"p","startTime":1,"duration":5,
-				"tags":[{"key":"session.id","value":"one"}]}]}]}`, id)
+				"tags":[{"key":"span.kind","value":"server"},{"key":"session.id","value":"one"}]}]}]}`, id)
 			return
 		}
 		r.ParseForm()

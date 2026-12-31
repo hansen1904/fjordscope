@@ -258,7 +258,7 @@ export function TraceSpans({ trace, tree, search: { find, setFind, found }, view
       <p className="muted hint">
         {view === "waterfall" && (
           <>
-            <span className="usual-key" aria-hidden="true" /> Usual is the median of the same operation in the hour before this trace, without failed spans.{" "}
+            <span className="usual-key" aria-hidden="true" /> Usual is the median of the same operation in the hour before this trace, without failed spans. A dash means there is nothing fair to compare with.{" "}
           </>
         )}
         Drag across the spans to zoom into that time. Point at a service to highlight its spans.

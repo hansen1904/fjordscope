@@ -63,7 +63,9 @@ carry.
   only passed it on.
 - The usual time of a span is the median of the same service, operation and span
   kind in the hour before the trace. Failed spans are left out, and an operation
-  with fewer than 10 spans has no usual time.
+  with fewer than 10 spans has no usual time. Neither has an HTTP span whose name
+  doesn't say which path it is for, such as `GET` or `ReverseProxy` from Traefik:
+  its usual time would mix every page and file.
 - VictoriaTraces doesn't store a span under its start time, so a linked span is
   looked up by its ID. A linked log is looked up by its time.
 - When a whole call chain fails, the services in it have about the same error
