@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { useApi, type Visit, type VisitRequest, type VisitResponse, type VisitTraces } from "./api";
+import { type PageView, useApi, type Visit, type VisitRequest, type VisitResponse, type VisitTraces } from "./api";
 import { Button, Checkbox, FilterList, icons, Input, Kbd, type PanelWidth, SegmentedControl, SidePanel, StatusBadge, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
 import { clock, duration } from "./format";
 import { StepButtons } from "./LogPanel";
@@ -10,7 +10,7 @@ import { useTrace, useUsual } from "./TracePage";
 import { buildTree, usualDurations } from "./trace";
 import { useWidth, Waterfall, type Zoom } from "./TraceChart";
 import { CopyButton, icon, LinkButton, Notice, Page, ServiceName, useKeys } from "./ui";
-import { countOthers, countPages, endOf, type Group, groupByPage, isFailed, isServerError, joinVisit, label, requestsOf, spread, visitLength } from "./visit";
+import { countOthers, countPages, endOf, type Group, groupByPage, isFailed, isServerError, joinVisit, label, pageFacts, requestsOf, spread, visitLength } from "./visit";
 
 const at = (time: string) => clock(new Date(time));
 const lengthOf = (v: Visit) => visitLength(Date.parse(v.end) - Date.parse(v.start));
@@ -159,6 +159,7 @@ function VisitPanel({ id, width, onWidth, onStep, onClose }: PanelProps) {
   const { query } = useTime();
   const { data, error } = useApi<VisitResponse>(`/api/visits/${encodeURIComponent(id)}?${query}`);
   const visit = data?.visit;
+  const onScreen = data?.requests.reduce((n, r) => n + (r.view?.visibleMs ?? 0), 0);
   return (
     <SidePanel
       open
@@ -171,6 +172,7 @@ function VisitPanel({ id, width, onWidth, onStep, onClose }: PanelProps) {
         <>
           {visit && <span className="mono">{at(visit.start)}–{at(visit.end)}</span>}
           <span>{[visit?.environment, `session ${id.slice(0, 8)}`].filter(Boolean).join(" · ")}</span>
+          {!!onScreen && <span>on screen for {visitLength(onScreen)}</span>}
           <CopyButton label="Copy session ID" text={() => id} />
         </>
       }
@@ -245,6 +247,7 @@ function VisitBody({ visit, requests, truncated }: VisitResponse) {
                   </p>
                 )}
                 {g.page && <Row request={g.page} n={++n} longest={longest} open={picked === g.page.traceId} onOpen={() => pick(g.page!)} />}
+                {g.page?.view && <OnPage view={g.page.view} />}
                 {g.files.length > 0 && (
                   <Files
                     group={g}
@@ -261,7 +264,8 @@ function VisitBody({ visit, requests, truncated }: VisitResponse) {
         </div>
       )}
       <p className="muted hint">
-        Only requests that reached the servers and were stored are here. A page or file from a cache leaves no trace, and the time between two pages does not say what the visitor did.
+        Only requests that reached the servers and were stored are here. A page or file from a cache leaves no trace, and{" "}
+        {pages.some((p) => p.view) ? "time on screen only counts while the page is visible." : "the time between two pages does not say what the visitor did."}
       </p>
     </>
   );
@@ -323,6 +327,28 @@ function Row({ request: r, n, longest, open, onOpen }: RowProps) {
       </button>
       {open && <RequestTrace request={r} />}
     </>
+  );
+}
+
+function OnPage({ view }: { view: PageView }) {
+  const facts = pageFacts(view);
+  return (
+    <div className="visit-view">
+      {facts.length > 0 && <p>{facts.join(" · ")}</p>}
+      {view.clicks.length > 0 && (
+        <ul aria-label="Clicks">
+          {view.clicks.map((c, i) => (
+            <li key={i}>
+              {icon(icons.MousePointerClick, 12)}
+              <span className="visit-when mono">{clock(new Date(c.time))}</span>
+              <span className="visit-click" title={[c.name, c.target].filter(Boolean).join(" → ")}>
+                Clicked <b>{c.name || "a link"}</b> {c.target && <span className="mono">{c.target}</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

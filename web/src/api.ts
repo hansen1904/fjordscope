@@ -113,6 +113,12 @@ export type VisitRequest = {
   durationUs: number;
   error: boolean;
   page: boolean;
+  view?: PageView;
+};
+export type PageView = {
+  visibleMs: number;
+  load?: { firstByteMs: number; largestPaintMs: number; finishedMs: number };
+  clicks: { time: string; name: string; target: string }[];
 };
 export type Visit = {
   id: string;

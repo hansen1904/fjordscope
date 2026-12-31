@@ -79,6 +79,12 @@ carry.
   browser asked for, so this is a guess. A page answered with 304 still counts.
 - A file belongs to the latest page on the same host, as spans don't say which
   page asked for it.
+- What happened on a page comes from log events with the trace ID of the page:
+  `page.visible`, `page.load` and `app.widget.click`. A page sends its time on
+  screen every time it's hidden, so the parts are added up. They are looked for
+  until 4 hours after the last request. Without them, or without a logs database,
+  a visit is shown without this.
+- Those events don't count when deciding whether a service logs trace IDs.
 - Visits are read from 4 hours outside the time range on each side, so that one
   crossing its edge isn't cut. Only visits active inside the range are listed.
 - A visit is mostly waiting, so when it is drawn as one trace, waits over half a

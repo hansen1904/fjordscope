@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Trace, VisitRequest } from "./api.ts";
 import { buildTree } from "./trace.ts";
-import { countOthers, groupByPage, joinVisit, micros, spread, visitLength } from "./visit.ts";
+import { countOthers, groupByPage, joinVisit, micros, pageFacts, spread, visitLength } from "./visit.ts";
 
 const at = (ms: number) => new Date(Date.parse("2026-03-10T12:00:00Z") + ms).toISOString();
 const request = (n: number, ms: number, path: string, more: Partial<VisitRequest> = {}): VisitRequest => ({
@@ -58,4 +58,9 @@ test("circles on the timeline keep apart and stay inside it", () => {
   assert.deepEqual(spread([0, 0, 0, 40], 60, 28), [0, 20, 40, 60]);
   assert.deepEqual(spread([0], 300, 28), [0]);
   assert.deepEqual(spread([], 300, 28), []);
+});
+
+test("what a page reported is told in one line, without the parts that are missing", () => {
+  assert.deepEqual(pageFacts({ visibleMs: 65_000, load: { firstByteMs: 20, largestPaintMs: 310, finishedMs: 1240 }, clicks: [] }), ["On screen for 1 min 5 s", "main content after 310 ms", "fully loaded after 1.2 s"]);
+  assert.deepEqual(pageFacts({ visibleMs: 0, load: { firstByteMs: 20, largestPaintMs: 0, finishedMs: 0 }, clicks: [] }), []);
 });

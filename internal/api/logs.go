@@ -129,7 +129,9 @@ func (s *Server) traceLogs(ctx context.Context, t Trace) ([]Log, error) {
 	}
 	seen := map[string]bool{}
 	for _, l := range logs {
-		seen[l.Service] = true
+		if !slices.Contains(pageEvents, l.Fields[eventField]) {
+			seen[l.Service] = true
+		}
 	}
 	for service, w := range t.windows() {
 		if seen[service] {

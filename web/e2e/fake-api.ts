@@ -72,7 +72,10 @@ const visited = (traceId: string, offset: number, service: string, path: string,
   time: iso(NOW - 60_000 + offset), traceId, spanId: "s1", name: `GET ${path}`, service, host: `${service}.example.com`, method: "GET", path, status, durationUs: ms * 1000, error: status >= 500, page: !path.includes("."),
 });
 const VISITED = [
-  visited("a1".repeat(16), -80_000, "storefront", "/", 200, 60),
+  { ...visited("a1".repeat(16), -80_000, "storefront", "/", 200, 60), view: {
+    visibleMs: 42_000, load: { firstByteMs: 80, largestPaintMs: 310, finishedMs: 1240 },
+    clicks: [{ time: iso(NOW - 110_000), name: "<i>Menu</i>", target: "" }, { time: iso(NOW - 81_000), name: "Dinghies", target: "/boats/dinghy" }],
+  } },
   visited("a2".repeat(16), -79_900, "storefront", "/assets/app.css", 200, 4),
   visited("a3".repeat(16), -79_890, "storefront", "/images/boat.webp", 404, 3),
   visited("b1".repeat(16), -20_000, "storefront", "/boats/<b>dinghy", 200, 90),

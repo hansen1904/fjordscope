@@ -35,6 +35,9 @@ test("a visit lists its pages in order, with the wait between them", async ({ pa
   await expect(list.locator(".visit-path")).toHaveText(["/", "/boats/<b>dinghy", "/pay"]);
   await expect(list.locator(".visit-gap")).toHaveText(["1 min later", "20 s later, on another site"]);
   await expect(list.locator(".visit-files")).toHaveText(/2 files\s+1 failed/);
+  await expect(page.locator(panel)).toContainText("on screen for 42 s");
+  await expect(list.locator(".visit-view > p")).toHaveText(["On screen for 42 s · main content after 310 ms · fully loaded after 1.2 s"]);
+  await expect(list.getByRole("list", { name: "Clicks" }).getByRole("listitem")).toHaveText([/Clicked <i>Menu<\/i>/, /Clicked Dinghies \/boats\/dinghy/]);
   await page.getByRole("checkbox", { name: "Show 2 files" }).click();
   await expect(list.locator(".visit-row")).toHaveCount(5);
   await page.getByRole("button", { name: "Page 3, /pay" }).click();
