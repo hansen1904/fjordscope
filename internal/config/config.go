@@ -57,6 +57,7 @@ type Fields struct {
 	Environment      []string `yaml:"environment"`
 	Version          []string `yaml:"version"`
 	Namespace        []string `yaml:"namespace"`
+	Pod              []string `yaml:"pod"`
 	ServiceNamespace []string `yaml:"service_namespace"`
 	Language         []string `yaml:"language"`
 }
@@ -78,6 +79,7 @@ func Default() Config {
 			Environment:    []string{"deployment.environment.name", "deployment.environment", "environment", "env"},
 			Version:        []string{"service.version", "service_version", "version"},
 			Namespace:      []string{"k8s.namespace.name", "kubernetes.namespace_name", "namespace"},
+			Pod:            []string{"k8s.pod.name", "kubernetes.pod_name", "pod"},
 
 			ServiceNamespace: []string{"service.namespace", "service_namespace"},
 			Language:         []string{"telemetry.sdk.language"},

@@ -57,6 +57,10 @@ The demo services log in different ways on purpose:
 - **Service map:** calls between services. It needs VictoriaTraces to run with
   the experimental `-servicegraph.enableTask=true` flag, and spans of both kinds,
   client and server.
+- **Kubernetes:** pods, deployments, nodes and namespaces with their status,
+  restarts, CPU and memory. A pod leads to its logs, traces and service, and a
+  service to its pods. It needs no access to the cluster: the data comes from
+  [Kubernetes metrics](#kubernetes-metrics) in VictoriaMetrics.
 - **Metrics explorer:** pick a metric, choose how to aggregate, group and filter
   it, or edit the query as [MetricsQL](https://docs.victoriametrics.com/metricsql/).
   Types and units are guessed from the Prometheus naming conventions.
@@ -113,6 +117,19 @@ HTTP goes to:
 - `/metrics/insert/opentelemetry/v1/metrics`
 - `/logs/insert/opentelemetry/v1/logs` (protobuf only)
 - `/traces/insert/opentelemetry/v1/traces`
+
+### Kubernetes metrics
+
+The Kubernetes page reads either of these:
+
+- The OpenTelemetry Collector's `k8s_cluster` receiver, once per cluster, and
+  `kubeletstats` receiver, on every node. Set `allocatable_types_to_report:
+  [cpu, memory]` on the first to see how much of a node is used.
+- kube-state-metrics and cAdvisor, scraped as Prometheus metrics with their
+  usual label names (`namespace`, `pod`, `node`).
+
+A pod is linked to a service when its logs or traces carry the name of the pod,
+as `k8s.pod.name` or another name listed in `fields.pod`.
 
 ## How logs are linked to traces
 

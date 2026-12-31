@@ -22,6 +22,22 @@ carry.
 - The stored data doesn't say what type a metric is. It is guessed from the
   Prometheus naming conventions.
 
+## Kubernetes
+
+- The state is the last value in the two minutes before the end of the time
+  range. A deleted pod is therefore listed for up to two minutes.
+- Restarts are compared per container name, because the container ID, and with
+  it the series, can change with every restart.
+- A pod that isn't ready is critical when it also restarted in the time range.
+  Restarts alone don't change the health, as an old one says nothing about now.
+- Not every source says which deployment a pod belongs to. It is then taken from
+  the pod's name, if a deployment with that name exists. Generated parts of names
+  use only certain letters, which keeps `web-agent-x2k4p` out of `web`.
+- Limits are only shown when every container has one, as the total would
+  otherwise be too low.
+- The environment isn't used on this page, because a cluster's own metrics seldom
+  have one. Links to logs and traces leave it out too.
+
 ## Services, logs and traces
 
 - A service is instrumented when it sends traces, request metrics or logs from

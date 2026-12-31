@@ -29,6 +29,7 @@ import (
 )
 
 type service struct {
+	pod      *kubePod
 	meter    metric.Meter
 	name     string
 	tracer   trace.Tracer
@@ -54,8 +55,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	cluster.addSystem()
 	prod, staging := newShop(ctx, base, "prod"), newShop(ctx, base, "staging")
 	log.Printf("sending demo traffic to %s", base)
+	cluster.report(ctx, base)
 	go collectedLogs(ctx, base)
 	fast, slow := time.NewTicker(400*time.Millisecond), time.NewTicker(3*time.Second)
 	defer fast.Stop()
@@ -78,7 +81,7 @@ func collectedLogs(ctx context.Context, base string) {
 	for {
 		for name, message := range map[string]string{"coredns": "[INFO] plugin/reload: Running configuration", "traefik": "configuration loaded"} {
 			postJSONLine(base, "service_name", map[string]string{
-				"service_name": name, "environment": "prod", "k8s.namespace.name": "kube-system",
+				"service_name": name, "environment": "prod", "k8s.namespace.name": "kube-system", "k8s.pod.name": cluster.podName(name),
 				"time": time.Now().Format(time.RFC3339Nano), "severity": "info", "message": message,
 			})
 		}
@@ -100,6 +103,7 @@ func newShop(ctx context.Context, base, env string) *shop {
 	}
 	before, after := newPayment(ctx, base, env, "2.14.0"), newPayment(ctx, base, env, "2.14.1")
 	started := time.Now()
+	before.pod.until = started.Add(releaseAfter)
 	s.payment = func() *service {
 		if time.Since(started) < releaseAfter {
 			return before
@@ -108,7 +112,7 @@ func newShop(ctx context.Context, base, env string) *shop {
 	}
 	s.inventory.log = func(_ context.Context, at time.Time, level, msg string, _ ...string) {
 		postJSONLine(base, "service_name", map[string]string{
-			"service_name": "inventory", "environment": env, "time": at.Format(time.RFC3339Nano), "severity": level, "message": msg,
+			"service_name": "inventory", "environment": env, "k8s.namespace.name": shopNamespace(env), "k8s.pod.name": s.inventory.pod.name, "time": at.Format(time.RFC3339Nano), "severity": level, "message": msg,
 		})
 	}
 	var err error
@@ -122,7 +126,7 @@ func newPayment(ctx context.Context, base, env, version string) *service {
 	p := newService(ctx, base, env, "payment", version)
 	p.log = func(ctx context.Context, at time.Time, level, msg string, extra ...string) {
 		fields := map[string]string{
-			"app": "payment", "env": env, "version": version, "time": at.Format(time.RFC3339Nano), "level": level, "message": msg,
+			"app": "payment", "env": env, "namespace": shopNamespace(env), "pod": p.pod.name, "version": version, "time": at.Format(time.RFC3339Nano), "level": level, "message": msg,
 		}
 		if sc := trace.SpanContextFromContext(ctx); sc.IsValid() {
 			fields["traceId"], fields["spanId"] = sc.TraceID().String(), sc.SpanID().String()
@@ -227,6 +231,7 @@ func (s *shop) authorize(ctx context.Context, payment *service, incident, fail b
 		"exception.type", exceptionType, "exception.message", "request timed out", "exception.stacktrace", stacktrace)
 	if rand.Float64() < 0.02 {
 		payment.log(context.Background(), time.Now(), "fatal", "all authorize workers are blocked on cardpay, exiting")
+		cluster.crash(payment.pod)
 	}
 	return false
 }
@@ -341,6 +346,7 @@ var about = map[string]struct{ language, namespace string }{
 }
 
 func newService(ctx context.Context, base, env, name, version string) *service {
+	pod := cluster.deploy(shopNamespace(env), name, kubePod{cpu: 0.08, memory: 110, memoryLimit: 256, leaks: name == "payment"})
 	res := resource.NewSchemaless(
 		attribute.String("service.name", name),
 		attribute.String("service.version", version),
@@ -348,8 +354,8 @@ func newService(ctx context.Context, base, env, name, version string) *service {
 		attribute.String("telemetry.sdk.language", about[name].language),
 		attribute.String("deployment.environment.name", env),
 		attribute.String("cloud.region", "eu-north-1"),
-		attribute.String("k8s.namespace.name", "shop"),
-		attribute.String("k8s.pod.name", fmt.Sprintf("%s-%08x", name, rand.Uint32())),
+		attribute.String("k8s.namespace.name", pod.namespace),
+		attribute.String("k8s.pod.name", pod.name),
 	)
 
 	te, err := otlptracehttp.New(ctx, otlptracehttp.WithEndpointURL(base+"/traces/insert/opentelemetry/v1/traces"))
@@ -368,7 +374,7 @@ func newService(ctx context.Context, base, env, name, version string) *service {
 	must(err)
 	logger := sdklog.NewLoggerProvider(sdklog.WithResource(res), sdklog.WithProcessor(sdklog.NewBatchProcessor(le))).Logger("demo")
 
-	return &service{meter: meter, name: name, tracer: tp.Tracer("demo"), duration: hist,
+	return &service{pod: pod, meter: meter, name: name, tracer: tp.Tracer("demo"), duration: hist,
 		log: func(ctx context.Context, at time.Time, level, msg string, _ ...string) {
 			var r otellog.Record
 			r.SetTimestamp(at)

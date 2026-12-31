@@ -23,7 +23,10 @@ const (
 	fieldService = "service"
 	fieldLevel   = "level"
 	fieldTrace   = "trace"
-	fieldStatus  = "status"
+	fieldPod     = "pod"
+
+	fieldNamespace = "namespace"
+	fieldStatus    = "status"
 
 	fieldDuration = "duration"
 )
@@ -39,6 +42,7 @@ type signal struct {
 	groupField  string
 	services    []string
 	environment []string
+	places      map[string][]string
 }
 
 const (
@@ -67,6 +71,7 @@ func (s *Server) logSignal() signal {
 		groupBy:    append(slices.Clone(s.cfg.Fields.Level), s.cfg.Fields.SeverityNumber...),
 		groupField: fieldLevel, group: s.level,
 		services: s.cfg.Fields.Service, environment: s.cfg.Fields.Environment,
+		places: s.placeFields(sameNames),
 	}
 }
 
@@ -76,7 +81,12 @@ func (s *Server) spanSignal() signal {
 		groupBy: []string{"status_code"}, groupField: fieldStatus,
 		group:    func(f map[string]string) string { return spanStatus(f["status_code"]) },
 		services: []string{spanService}, environment: resourceFields(s.cfg.Fields.Environment),
+		places: s.placeFields(resourceFields),
 	}
+}
+
+func (s *Server) placeFields(rename func([]string) []string) map[string][]string {
+	return map[string][]string{fieldNamespace: rename(s.cfg.Fields.Namespace), fieldPod: rename(s.cfg.Fields.Pod)}
 }
 
 func (s *Server) signal(r *http.Request) (signal, error) {
@@ -214,6 +224,8 @@ func (s *Server) fieldFilter(sig signal, field, value string) string {
 	switch {
 	case field == fieldService:
 		return anyField(sig.services, value)
+	case len(sig.places[field]) > 0:
+		return anyField(sig.places[field], value)
 	case field == fieldTrace && sig.name == "logs":
 		return anyField(s.cfg.Fields.TraceID, value)
 	case field == fieldStatus && sig.name == "spans":
