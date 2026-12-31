@@ -66,6 +66,10 @@ The demo services log in different ways on purpose:
 - **Trace view:** waterfall and flame graph, how long each span took compared with
   the usual, where an error started, time per service, span events and links, and
   the logs of each span.
+- **Visits:** what one visitor opened, page by page across your sites, or drawn as
+  one trace. It needs a session ID on the spans of your web servers, in the
+  attribute `session.id` unless you map another one. Fjordscope only reads the
+  ID, so your sites decide who gets one and when a visit ends.
 - **Light and dark theme**, following the system unless you choose one.
 - **Local time or UTC**, chosen in the time range menu. Every time follows it,
   charts included, and shared links keep it.

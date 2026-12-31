@@ -58,6 +58,9 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /api/explore/{signal}/list", s.exploreList)
 	handle("GET /api/explore/{signal}/histogram", s.exploreHistogram)
 	handle("GET /api/explore/{signal}/facets", s.exploreFacets)
+	handle("GET /api/visits", s.getVisits)
+	handle("GET /api/visits/{id}", s.getVisit)
+	handle("GET /api/visits/{id}/traces", s.getVisitTraces)
 	handle("GET /api/traces/{id}", s.getTrace)
 	handle("GET /api/traces/{id}/usual", s.getUsual)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {

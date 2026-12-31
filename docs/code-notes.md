@@ -53,6 +53,18 @@ carry.
 - When a whole call chain fails, the services in it have about the same error
   rate. The Services page then explains the one furthest down the chain, among
   those with at least 80% of the highest rate.
+- A visit is every request with the same session ID. Only server spans count, and
+  the first one with the ID in each trace, so a request that passes several
+  services is one request.
+- A page is a GET without a file extension that isn't a redirect, under `/api/`
+  or under `/cdn-cgi/`, which Cloudflare answers itself. Spans don't say what the
+  browser asked for, so this is a guess. A page answered with 304 still counts.
+- A file belongs to the latest page on the same host, as spans don't say which
+  page asked for it.
+- Visits are read from 4 hours outside the time range on each side, so that one
+  crossing its edge isn't cut. Only visits active inside the range are listed.
+- A visit is mostly waiting, so when it is drawn as one trace, waits over half a
+  second are drawn short and marked with their real length.
 - New traces can't be searched right away, so the trace page retries for about
   45 seconds.
 - Some services, such as scheduled jobs, only have internal spans. Their

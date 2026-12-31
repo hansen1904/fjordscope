@@ -47,6 +47,8 @@ A resource describes *what produced* the data. Span and log attributes describe
   rates from metrics. Counts taken from traces must say that they count *stored*
   traces.
 - A status of "unset" is not an error.
+- **Sessions:** `session.id` ties the requests of one visitor together. Each page
+  is its own trace, so a visit is a list of traces and not one long trace.
 
 ## Logs
 

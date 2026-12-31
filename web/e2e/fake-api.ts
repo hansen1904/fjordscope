@@ -1,9 +1,10 @@
 import { test as base, expect, type Page } from "@playwright/test";
-import type { Config, Dependency, Edge, Facet, Histogram, Log, Metric, Metrics, Names, Resource, Series, Service, Span, SpanRow, Status, Trace, TraceResponse, Usual } from "../src/api";
+import type { Config, Dependency, Edge, Facet, Histogram, Log, Metric, Metrics, Names, Resource, Series, Service, Span, SpanRow, Status, Trace, TraceResponse, Usual, Visit, VisitRequest, VisitResponse, VisitTraces } from "../src/api";
 
 export const NOW = Date.parse("2026-03-10T12:00:00Z");
 export const FAILED = "4bf92f3577b34da6a3ce929d0e0e4736";
 export const INCOMPLETE = "00f067aa0ba902b7a3ce929d0e0e4736";
+export const VISIT = "7d9f4c1e-5b0a-4c55-9d1f-2f6f0f2f9a10";
 export const HOSTILE = "bad0bad0bad0bad0bad0bad0bad0bad0";
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -66,6 +67,39 @@ const SPANS: SpanRow[] = Array.from({ length: 12 }, (_, i) => trace(i ? i.toStri
     httpStatus: s.attributes["http.response.status_code"] ?? "", environment: "prod", version: VERSIONS[s.service]!, fields: {},
   })))
   .sort((a, b) => b.time.localeCompare(a.time));
+
+const visited = (traceId: string, offset: number, service: string, path: string, status: number, ms: number): VisitRequest => ({
+  time: iso(NOW - 60_000 + offset), traceId, spanId: "s1", name: `GET ${path}`, service, host: `${service}.example.com`, method: "GET", path, status, durationUs: ms * 1000, error: status >= 500, page: !path.includes("."),
+});
+const VISITED = [
+  visited("a1".repeat(16), -80_000, "storefront", "/", 200, 60),
+  visited("a2".repeat(16), -79_900, "storefront", "/assets/app.css", 200, 4),
+  visited("a3".repeat(16), -79_890, "storefront", "/images/boat.webp", 404, 3),
+  visited("b1".repeat(16), -20_000, "storefront", "/boats/<b>dinghy", 200, 90),
+  visited(FAILED, 0, "checkout", "/pay", 500, 1000),
+];
+const visitOf = (id: string, requests: VisitRequest[]): Visit => {
+  const [first, last] = [requests[0]!, requests.at(-1)!];
+  return {
+    id, start: first.time, end: iso(Date.parse(last.time) + last.durationUs / 1000), environment: "prod", requests: requests.length, failed: requests.filter((r) => r.status >= 400).length,
+    error: requests.some((r) => r.error), services: [...new Set(requests.map((r) => r.service))], pages: requests.filter((r) => r.page).map((r) => r.host + r.path),
+  };
+};
+const VISITS = [visitOf("0b7e", [visited("c1".repeat(16), 30_000, "storefront", "/about", 200, 40)]), visitOf(VISIT, VISITED)];
+
+function visits(id: string | undefined, traces: boolean, q: URLSearchParams): { status?: number; json: unknown } {
+  const [start, end, env] = [Number(q.get("start")) * 1000, Number(q.get("end")) * 1000, q.get("env")];
+  if (!id) return { json: { visits: VISITS.filter((v) => Date.parse(v.end) >= start && Date.parse(v.start) < end && (!env || env === v.environment)), truncated: false } };
+  if (id !== VISIT) return { status: 404, json: { error: "no requests of this visit are stored in this time range" } };
+  if (!traces) return { json: { visit: VISITS[1]!, requests: VISITED, truncated: false } satisfies VisitResponse };
+  const stored = VISITED.filter((r) => r.page).map((r) => {
+    const t = trace(r.traceId, Date.parse(r.time));
+    if (r.traceId === FAILED) return t;
+    const spans = [{ ...t.spans[0]!, service: r.service, name: r.name, durationUs: r.durationUs, error: false }];
+    return { ...t, durationUs: r.durationUs, spanCount: 1, errorCount: 0, spans };
+  });
+  return { json: { traces: stored, usual: [{ service: "storefront", name: "GET /", kind: "server", p50Us: 20_000 }], truncated: true } satisfies VisitTraces };
+}
 
 type Row = Log | SpanRow;
 const fieldOf = (r: Row, field: string) =>
@@ -152,8 +186,10 @@ function answer(path: string, q: URLSearchParams): { status?: number; json: unkn
     const found = search(rows, q) as SpanRow[];
     return typed({ rows: q.get("sort") === "duration" ? found.toSorted((a, b) => b.durationUs - a.durationUs) : found });
   }
+  const visit = /^visits(?:\/([\w-]+)(\/traces)?)?$/.exec(path);
+  if (visit) return visits(visit[1], Boolean(visit[2]), q);
   const id = /^traces\/(\w+)$/.exec(path)?.[1];
-  if (id) return typed<TraceResponse>({ trace: trace(id, START), logs: LOGS.filter((l) => l.level === "error").slice(0, 2).map((l) => ({ ...l, time: iso(START + 500) })), warnings: [] });
+  if (id) return typed<TraceResponse>({ trace: trace(id, START), logs: LOGS.filter((l) => l.level === "error").slice(0, 2).map((l) => ({ ...l, time: iso(START + 500) })), warnings: [], session: id === FAILED ? VISIT : "" });
   if (/^traces\/\w+\/usual$/.test(path)) {
     const usual = (service: string, name: string, kind: string, ms: number): Usual => ({ service, name, kind, p50Us: ms * 1000 });
     return typed<{ usual: Usual[] }>({ usual: [usual("storefront", "POST /orders", "server", 200), usual("inventory", "SELECT stock", "client", 28), usual("payment", "POST api.cardpay.example/v1/authorizations", "client", 50)] });
