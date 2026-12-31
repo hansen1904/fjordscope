@@ -99,7 +99,34 @@ export type Histogram = { step: number; total: number; buckets: { t: number; cou
 export type Facet = { field: string; values: { value: string; count: number }[] };
 export type Resource = { name: string; hits: number; errorRatio: number; p50Us: number; p95Us: number; p99Us: number };
 export type Dependency = Resource & { kind: string };
-export type TraceResponse = { trace: Trace; logs: Log[]; warnings: string[] };
+export type TraceResponse = { trace: Trace; logs: Log[]; warnings: string[]; session: string };
+export type VisitRequest = {
+  time: string;
+  traceId: string;
+  spanId: string;
+  name: string;
+  service: string;
+  host: string;
+  method: string;
+  path: string;
+  status: number;
+  durationUs: number;
+  error: boolean;
+  page: boolean;
+};
+export type Visit = {
+  id: string;
+  start: string;
+  end: string;
+  environment: string;
+  requests: number;
+  failed: number;
+  error: boolean;
+  services: string[];
+  pages: string[];
+};
+export type VisitResponse = { visit: Visit; requests: VisitRequest[]; truncated: boolean };
+export type VisitTraces = { traces: Trace[]; usual: Usual[]; truncated: boolean };
 export type Usual = { service: string; name: string; kind: string; p50Us: number };
 export type Edge = { parent: string; child: string; callCount: number };
 

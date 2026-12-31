@@ -19,6 +19,8 @@ fields:
   pod: [k8s.pod.name, kubernetes.pod_name, pod]
   service_namespace: [service.namespace, service_namespace]
   language: [telemetry.sdk.language]
+  # The span attribute that ties the requests of one visit together.
+  session: [session.id]
 
 # More filters for the services page, each read from a resource attribute. The
 # key is what to type in the search, as in team:checkout. Pick attributes with

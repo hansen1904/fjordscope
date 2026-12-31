@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -218,7 +219,7 @@ func (s *Server) getTrace(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"trace": t, "logs": []Log{}, "warnings": []string{}}
+	out := map[string]any{"trace": t, "logs": []Log{}, "warnings": []string{}, "session": s.sessionOf(t)}
 	if s.cfg.Backends.Logs != "" {
 		logs, err := s.traceLogs(r.Context(), t)
 		if err != nil {
@@ -232,14 +233,17 @@ func (s *Server) getTrace(r *http.Request) (any, error) {
 }
 
 func (s *Server) loadTrace(r *http.Request) (Trace, error) {
+	return s.traceByID(r.Context(), r.PathValue("id"))
+}
+
+func (s *Server) traceByID(ctx context.Context, id string) (Trace, error) {
 	if s.cfg.Backends.Traces == "" {
 		return Trace{}, notConfigured("traces")
 	}
-	id := r.PathValue("id")
 	if !validTraceID.MatchString(id) {
 		return Trace{}, badRequest("a trace ID is 16 to 32 hexadecimal characters")
 	}
-	body, err := s.get(r.Context(), s.cfg.Backends.Traces, "/select/jaeger/api/traces/"+id, nil)
+	body, err := s.get(ctx, s.cfg.Backends.Traces, "/select/jaeger/api/traces/"+id, nil)
 	if err != nil {
 		var se *statusError
 		if errors.As(err, &se) && se.status == http.StatusNotFound {
@@ -277,20 +281,24 @@ func (s *Server) getUsual(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	usual, err := s.usual(r.Context(), t.Spans, t.Environment, t.Start)
+	return map[string]any{"usual": usual}, err
+}
+
+func (s *Server) usual(ctx context.Context, spans []Span, env string, before time.Time) ([]Usual, error) {
 	services, names := map[string]bool{}, map[string]bool{}
-	for _, sp := range t.Spans {
+	for _, sp := range spans {
 		services[sp.Service], names[sp.Name] = true, true
 	}
-	env := t.Environment
 	if env == "" {
 		env = noEnvironment
 	}
 	sig := s.spanSignal()
-	body, err := s.query(r.Context(), sig.backend, "/select/logsql/query", url.Values{
+	body, err := s.query(ctx, sig.backend, "/select/logsql/query", url.Values{
 		"query": {fmt.Sprintf(`* | stats by (%q, "name", "kind") count() hits, quantile(0.5, duration) p50 | filter hits:>=%d | sort by (hits desc) limit %d`,
 			spanService, usualMinSpans, usualLimit)},
 		"extra_filters": {sig.base, `!status_code:="2"`, inValues(spanService, services), inValues("name", names), environmentFilter(sig.environment, env)},
-		"start":         {t.Start.Add(-usualWindow).Format(time.RFC3339Nano)}, "end": {t.Start.Format(time.RFC3339Nano)},
+		"start":         {before.Add(-usualWindow).Format(time.RFC3339Nano)}, "end": {before.Format(time.RFC3339Nano)},
 	})
 	if err != nil {
 		return nil, err
@@ -307,7 +315,7 @@ func (s *Server) getUsual(r *http.Request) (any, error) {
 		}
 		out = append(out, Usual{f[spanService], f["name"], kind, int64(ns / 1000)})
 	})
-	return map[string]any{"usual": out}, err
+	return out, err
 }
 
 func inValues(field string, values map[string]bool) string {

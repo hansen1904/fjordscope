@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, FAILED, test } from "./fake-api";
+import { expect, FAILED, test, VISIT } from "./fake-api";
 
 const PAGES = {
   services: ["/#/services", ".services tbody tr"],
@@ -12,6 +12,9 @@ const PAGES = {
   logs: ["/#/logs?range=30m", ".list tbody tr"],
   traces: ["/#/traces?range=30m", ".list tbody tr"],
   "a picked span": ["/#/traces?range=30m&env=prod&sel=2026-03-10T11%3A59%3A00.310Z~s5", ".whole-trace [aria-selected=true]"],
+  visits: ["/#/visits?range=30m", ".list tbody tr"],
+  "a visit": [`/#/visits?range=30m&visit=${VISIT}&request=${FAILED}`, ".visit-trace [role=treeitem]"],
+  "a visit as one trace": [`/#/visits?range=30m&visit=${VISIT}&view=trace`, ".visit-whole [role=treeitem]"],
   "flame graph": [`/#/trace/${FAILED}?view=flame`, ".trace-summary"],
   waterfall: [`/#/trace/${FAILED}`, ".trace-summary"],
 } as const;

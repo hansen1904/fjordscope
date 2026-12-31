@@ -8,6 +8,7 @@ import { SpanDetails, SpanMeta } from "./Span";
 import { buildTree } from "./trace";
 import { Incomplete, ServiceTimes, TraceSpans, type TraceViewName, useFind, useTrace, useUsual } from "./TracePage";
 import { Dot, icon, LinkButton, Notice } from "./ui";
+import { VisitLink } from "./VisitLink";
 
 export function SpanPanel({ row, width, onWidth, onClose, onStep, onFilter }: PanelProps & { row: SpanRow }) {
   const { data, error, waiting } = useTrace(row.traceId);
@@ -53,7 +54,7 @@ export function SpanPanel({ row, width, onWidth, onClose, onStep, onFilter }: Pa
     >
       {data && span ? (
         <SpanDetails trace={data.trace} logs={data.logs} span={span} onSelect={(s) => setPicked(s.id)}>
-          <WholeTrace trace={data.trace} warnings={data.warnings} open={open} span={span} onSelect={(s) => setPicked(s.id)} />
+          <WholeTrace trace={data.trace} warnings={data.warnings} session={data.session} open={open} span={span} onSelect={(s) => setPicked(s.id)} />
         </SpanDetails>
       ) : (
         <div className="details">
@@ -79,7 +80,7 @@ export function SpanPanel({ row, width, onWidth, onClose, onStep, onFilter }: Pa
   );
 }
 
-function WholeTrace({ trace, warnings, span, onSelect, open }: { trace: Trace; warnings: string[]; span: Span; onSelect: (s: Span) => void; open: ReactNode }) {
+function WholeTrace({ trace, warnings, session, span, onSelect, open }: { trace: Trace; warnings: string[]; session: string; span: Span; onSelect: (s: Span) => void; open: ReactNode }) {
   const tree = useMemo(() => buildTree(trace.spans), [trace]);
   const search = useFind(tree);
   const usualOf = useUsual(trace.id);
@@ -95,6 +96,7 @@ function WholeTrace({ trace, warnings, span, onSelect, open }: { trace: Trace; w
         </span>
         {open}
       </div>
+      <VisitLink trace={trace} session={session} />
       {warnings.map((w) => (
         <Notice key={w}>{w}</Notice>
       ))}

@@ -16,6 +16,9 @@ type Props = {
   onSelect: (s: Span) => void;
   matches: Set<string> | null;
   usualOf: (s: Span) => number | undefined;
+  folded?: string[];
+  waits?: Map<string, { at: number; text: string }>;
+  lengthLabel?: string;
 };
 
 function useWidth() {
@@ -159,12 +162,13 @@ const ROW_LIMIT = 500;
 export function Waterfall(props: Props) {
   const { tree, total, zoom, onZoom, selected, onSelect } = props;
   const all = useMemo(() => [...tree.roots, ...tree.missing], [tree]);
-  const [collapsed, setCollapsed] = useState(() => startCollapsed(all, tree.order.length));
+  const [collapsed, setCollapsed] = useState(() => (props.folded ? new Set(props.folded) : startCollapsed(all, tree.order.length)));
   const [limit, setLimit] = useState(ROW_LIMIT);
   const [ref, width] = useWidth();
   const body = useRef<HTMLDivElement>(null);
   const range: Zoom = zoom ?? [0, total];
   const { drag, handlers } = useDragZoom(ref, range, onZoom);
+  const waits = [...(props.waits?.values() ?? [])].filter((w) => w.at > range[0] && w.at < range[1]);
 
   useEffect(() => {
     if (!selected) return;
@@ -195,13 +199,16 @@ export function Waterfall(props: Props) {
         <div ref={ref} className="axis">
           <Marks range={range} width={width} labels />
         </div>
-        <span className="wf-num">This trace</span>
+        <span className="wf-num">{props.lengthLabel ?? "This trace"}</span>
         <span className="wf-num wf-usual">Usual</span>
         <span className="wf-num wf-usual">Difference</span>
       </div>
       <div ref={body} className="wf-body">
         <div className="marks wf-marks">
           <Marks range={range} width={width} />
+          {waits.map((w) => (
+            <b key={w.at} className="wf-wait-line" style={{ left: `${((w.at - range[0]) / (range[1] - range[0])) * 100}%` }} />
+          ))}
           {drag && <div className="drag" style={{ left: `${drag[0] * 100}%`, width: `${(drag[1] - drag[0]) * 100}%` }} />}
         </div>
         {roots.slice(0, limit).map(row)}
@@ -238,6 +245,7 @@ function WaterfallRow({ entry, depth, open, onToggle, range: [a, b], width, char
   const w = Math.max(3, Math.min(width, (entry.endUs - a) * px) - left);
   const visible = entry.endUs >= a && entry.startUs <= b;
   const usual = chart.usualOf(span);
+  const wait = chart.waits?.get(entry.id);
   const own = entry.spans.reduce((n, s) => n + s.durationUs, 0) / entry.spans.length;
   const difference = usual === undefined ? undefined : compareToUsual(own, usual);
   const usualWidth = usual === undefined ? 0 : Math.max(2, Math.min(width, (entry.startUs + usual - a) * px) - left);
@@ -277,6 +285,11 @@ function WaterfallRow({ entry, depth, open, onToggle, range: [a, b], width, char
           <div className="wf-bar" style={{ left, width: w }}>
             <SpanBar {...props} selected={props.selected && !(group && open)} height={14} tabIndex={-1} content="none" />
           </div>
+        )}
+        {visible && wait && (
+          <span className="wf-wait" style={left > wait.text.length * 6 + 8 ? { right: width - left + 6 } : { left: left + w + 6 }}>
+            {wait.text}
+          </span>
         )}
         {visible && !group && usual !== undefined && entry.startUs + usual >= a && <i className="wf-usual-bar" style={{ left, width: usualWidth }} />}
       </div>

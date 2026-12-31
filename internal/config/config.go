@@ -60,6 +60,7 @@ type Fields struct {
 	Pod              []string `yaml:"pod"`
 	ServiceNamespace []string `yaml:"service_namespace"`
 	Language         []string `yaml:"language"`
+	Session          []string `yaml:"session"`
 }
 
 type Metrics struct {
@@ -83,6 +84,7 @@ func Default() Config {
 
 			ServiceNamespace: []string{"service.namespace", "service_namespace"},
 			Language:         []string{"telemetry.sdk.language"},
+			Session:          []string{"session.id"},
 		},
 		Metrics: Metrics{
 			DurationHistogram: "http_server_request_duration_seconds",

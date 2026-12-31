@@ -13,6 +13,7 @@ import { setTheme, type Theme, useTheme } from "./theme";
 import { TimeProvider } from "./time";
 import { TracePage } from "./TracePage";
 import { icon, Notice, Page } from "./ui";
+import { Visits } from "./Visits";
 
 export function App() {
   const config = useApi<Config>("/api/config");
@@ -36,6 +37,7 @@ function CurrentPage({ config }: { config: Config }) {
   if (page === "kubernetes" && config.metrics) return <KubernetesPage config={config} />;
   if (page === "metrics" && config.metrics) return <MetricsExplorer config={config} />;
   if (page === "traces" && config.traces) return <Explorer key="spans" signal="spans" config={config} />;
+  if (page === "visits" && config.traces) return <Visits />;
   if (page === "logs" && config.logs) return <Explorer key="logs" signal="logs" config={config} />;
   if (page === "trace" && arg && config.traces) return <TracePage key={arg} id={arg} />;
   return (
@@ -54,6 +56,7 @@ function Shell({ config }: { config: Config }) {
     ["kubernetes", "Kubernetes", icons.Boxes, config.metrics],
     ["metrics", "Metrics", icons.ChartLine, config.metrics],
     ["traces", "Traces", icons.Waypoints, config.traces],
+    ["visits", "Visits", icons.Footprints, config.traces],
     ["logs", "Logs", icons.ScrollText, config.logs],
   ] as const;
   return (

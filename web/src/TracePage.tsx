@@ -8,6 +8,7 @@ import { SpanDetails, SpanMeta } from "./Span";
 import { around, span as timeSpan } from "./time";
 import { buildTree, serviceTimes, type Tree, usualDurations } from "./trace";
 import { FlameGraph, Waterfall, type Zoom } from "./TraceChart";
+import { VisitLink } from "./VisitLink";
 import { Card, CopyButton, Dot, icon, LinkButton, Notice, Page, ServiceName, useKeys } from "./ui";
 
 const RETRY_MS = 5000;
@@ -49,7 +50,7 @@ export function TracePage({ id }: { id: string }) {
 
 type ViewProps = TraceResponse & { title: React.ReactNode };
 
-function TraceView({ title, trace, logs, warnings }: ViewProps) {
+function TraceView({ title, trace, logs, warnings, session }: ViewProps) {
   const { params } = useRoute();
   const tree = useMemo(() => buildTree(trace.spans), [trace]);
   const origins = trace.spans.filter((s) => s.errorStart);
@@ -123,6 +124,7 @@ function TraceView({ title, trace, logs, warnings }: ViewProps) {
               {services.length} <span className="muted">{services.length === 1 ? "service" : "services"}</span>
             </span>
           </p>
+          <VisitLink trace={trace} session={session} />
           {warnings.map((w) => (
             <Notice key={w}>{w}</Notice>
           ))}
