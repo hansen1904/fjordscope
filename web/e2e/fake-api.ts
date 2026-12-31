@@ -1,5 +1,5 @@
 import { test as base, expect, type Page } from "@playwright/test";
-import type { Config, Dependency, Edge, Facet, Histogram, Log, Metric, Metrics, Names, Resource, Series, Service, Span, SpanRow, Status, Trace, TraceResponse, Usual, Visit, VisitRequest, VisitResponse, VisitTraces } from "../src/api";
+import type { Config, Dependency, Edge, Facet, Histogram, Kubernetes, KubeResource, KubeUsage, Log, Metric, Metrics, Names, Resource, Series, Service, Span, SpanRow, Status, Trace, TraceResponse, Usual, Visit, VisitRequest, VisitResponse, VisitTraces } from "../src/api";
 
 export const NOW = Date.parse("2026-03-10T12:00:00Z");
 export const FAILED = "4bf92f3577b34da6a3ce929d0e0e4736";
@@ -173,6 +173,27 @@ export function services(q: URLSearchParams): Service[] {
   return all.filter((s) => !q.get("env") || s.environment === q.get("env"));
 }
 
+function kubernetes(q: URLSearchParams): KubeResource[] {
+  const make = (kind: KubeResource["kind"], name: string, more: Partial<KubeResource> = {}): KubeResource => ({
+    kind, name, cluster: "", namespace: "shop", status: "Running", health: "ok", node: "", workloadKind: "", workload: "", ready: 1, desired: 1, pods: 0,
+    restarts: 0, recentRestarts: 0, cpu: 0.1, cpuLimit: 0.5, memory: 128 * 2 ** 20, memoryLimit: 256 * 2 ** 20, services: [], ...more,
+  });
+  const pod = (workload: string, node: string, more: Partial<KubeResource> = {}) =>
+    make("pod", `${workload}-7d9f8b6c5d-x2k4p`, { node, workloadKind: "Deployment", workload, services: [{ name: workload, environment: "prod" }], ...more });
+  const place = (kind: "node" | "namespace", name: string, pods: number) => make(kind, name, { namespace: "", status: kind === "node" ? "Ready" : "Active", ready: null, desired: null, pods });
+  const all = [
+    pod("checkout", "node-a"),
+    pod("payment", "node-b", { status: "Restarting", health: "critical", ready: 0, restarts: 7, recentRestarts: 3, memory: 245 * 2 ** 20 }),
+    pod("coredns", "node-a", { namespace: "kube-system", services: [], cpuLimit: null, memoryLimit: null }),
+    pod("reports", "", { status: "Pending", health: "warning", ready: 0, cpu: null, memory: null, services: [] }),
+    make("deployment", "checkout", { status: "Available" }),
+    make("deployment", "payment", { status: "Unavailable", health: "critical", ready: 0, pods: 1, restarts: 7, recentRestarts: 3 }),
+    place("node", "node-a", 2), place("node", "node-b", 1), place("namespace", "shop", 3), place("namespace", "kube-system", 1),
+  ];
+  const service = q.get("service");
+  return service ? all.filter((r) => r.services.some((s) => s.name === service && (!q.get("env") || s.environment === q.get("env")))) : all;
+}
+
 const stats = (name: string, errorRatio = 0): Resource => ({ name, hits: 1200, errorRatio, p50Us: 50_000, p95Us: 800_000, p99Us: 1_300_000 });
 
 function answer(path: string, q: URLSearchParams): { status?: number; json: unknown } {
@@ -210,6 +231,10 @@ function answer(path: string, q: URLSearchParams): { status?: number; json: unkn
       return typed<Names>({ services: [...SERVICES, "coredns", "kustomize-controller"].sort(), instrumented: SERVICES, environments: ["prod", "staging"], notSet: false, warnings: [] });
     case "services":
       return typed({ services: services(q), warnings: [] });
+    case "kubernetes":
+      return typed<Kubernetes>({ found: true, resources: kubernetes(q), warnings: [] });
+    case "kubernetes/usage":
+      return typed<KubeUsage>({ step: 30, series: { cpu: line(q, () => 0.1), memory: line(q, () => 128 * 2 ** 20) } });
     case "map":
       return typed<{ edges: Edge[] }>({ edges: [{ parent: "storefront", child: "checkout", callCount: 1200 }, { parent: "checkout", child: "inventory", callCount: 1100 }, { parent: "checkout", child: "payment", callCount: 1000 }] });
     case "logs/context": {

@@ -51,6 +51,8 @@ func (s *Server) Handler() http.Handler {
 	handle("GET /api/services/{service}/resources", s.getServiceResources)
 	handle("GET /api/services/{service}/dependencies", s.getDependencies)
 	handle("GET /api/map", s.getMap)
+	handle("GET /api/kubernetes", s.getKubernetes)
+	handle("GET /api/kubernetes/usage", s.getKubernetesUsage)
 	handle("GET /api/logs/context", s.getLogContext)
 	handle("GET /api/metrics/names", s.getMetricNames)
 	handle("GET /api/metrics/labels", s.getMetricLabels)

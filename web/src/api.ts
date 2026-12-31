@@ -130,6 +130,31 @@ export type VisitTraces = { traces: Trace[]; usual: Usual[]; truncated: boolean 
 export type Usual = { service: string; name: string; kind: string; p50Us: number };
 export type Edge = { parent: string; child: string; callCount: number };
 
+export type KubeKind = "namespace" | "deployment" | "pod" | "node";
+export type KubeResource = {
+  kind: KubeKind;
+  cluster: string;
+  namespace: string;
+  name: string;
+  status: string;
+  health: "critical" | "warning" | "ok" | "unknown";
+  node: string;
+  workloadKind: string;
+  workload: string;
+  ready: number | null;
+  desired: number | null;
+  pods: number;
+  restarts: number | null;
+  recentRestarts: number;
+  cpu: number | null;
+  cpuLimit: number | null;
+  memory: number | null;
+  memoryLimit: number | null;
+  services: { name: string; environment: string }[];
+};
+export type Kubernetes = { found: boolean; resources: KubeResource[]; warnings: string[] };
+export type KubeUsage = { step: number; series: Record<"cpu" | "memory", Point[]> };
+
 type State<T> = { data?: T; error?: string; status?: number; loading: boolean };
 
 export function useApi<T>(url: string | null): State<T> {

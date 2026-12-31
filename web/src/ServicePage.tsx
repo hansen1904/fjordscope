@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { type Config, type Dependency, type Edge, type Metrics, type Point, type Resource, useApi } from "./api";
 import { Button, icons, LineChart, type LineSeries, Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "./ds";
 import { count, duration, health, isProblem, percent, rate, seconds } from "./format";
+import { ServicePods } from "./KubernetesPage";
 import { useNames, useSlot } from "./names";
 import { href } from "./route";
 import { span, useTime, zoomTo } from "./time";
@@ -197,6 +198,7 @@ export function ServicePage({ name, config }: { name: string; config: Config }) 
           />
         </Card>
       )}
+      {config.metrics && <ServicePods name={name} />}
       {config.traces && (
         <div className="pair">
           <Card title="Calls" note={`what ${name} calls, from stored spans`}>
